@@ -1,5 +1,6 @@
 # src/models/train.py
 import logging
+import dvc.api
 
 import mlflow
 import pandas as pd
@@ -11,33 +12,48 @@ from sklearn.metrics import (
     average_precision_score
 )
 from sklearn.model_selection import train_test_split
+from mlflow.models.signature import infer_signature
 
 logger = logging.getLogger(__name__)
 
 
+def get_df(
+        data_version: str
+):
+    rev_version = data_version if data_version != "latest" else None
+    with dvc.api.open(
+        path='data/raw/creditcard.csv',
+        repo='.', # Caminho do seu repositório Git
+        rev=rev_version
+    ) as f:
+        df = pd.read_csv(f)
+    return df
+
+
 def train_and_log(
-    df: pd.DataFrame,
     target_col: str,
     model_name: str,
     model_class,
     model_params: dict,
     test_size: float = 0.2,
+    data_version: str = "latest",
     random_state: int = 42,
 ) -> str:
     """Treina modelo, loga tudo no MLflow, retorna run_id.
 
     Args:
-        df: DataFrame com features e target.
         target_col: Nome da coluna target.
         model_name: Nome para registro no MLflow.
         model_class: Classe do modelo (ex: RandomForestClassifier).
         model_params: Hiperparâmetros do modelo.
+        data_version: Versão do dataset a ser utilizado para treinamento
         test_size: Proporção de teste.
         random_state: Semente para reprodutibilidade.
 
     Returns:
         run_id do experimento MLflow.
     """
+    df = get_df(data_version)
     X = df.drop(columns=[target_col])
     y = df[target_col]
     X_train, X_test, y_train, y_test = train_test_split(
@@ -66,7 +82,7 @@ def train_and_log(
 
         # Métricas padronizadas
         metrics = {
-            "auc": roc_auc_score(y_test, y_pred),
+            "auc": roc_auc_score(y_test, y_probs),
             "auprc": average_precision_score(y_test, y_probs), # Métrica de ouro
             "precision": precision_score(y_test, y_pred, zero_division=0),
             "recall": recall_score(y_test, y_pred, zero_division=0),
@@ -75,7 +91,13 @@ def train_and_log(
         mlflow.log_metrics(metrics)
 
         # Log do modelo
-        mlflow.sklearn.log_model(model, "model")
+        signature = infer_signature(X_test, y_pred)
+        mlflow.sklearn.log_model(
+            sk_model=model, 
+            artifact_path="model",
+            signature=signature,
+            registered_model_name="FraudDetectionModel"
+        )
 
         logger.info(
             "Modelo %s treinado: AUC=%.4f, F1=%.4f",

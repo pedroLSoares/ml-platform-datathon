@@ -6,17 +6,26 @@ authors = [
     {name = "Your Name",email = "you@example.com"}
 ]
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = "^3.12"
 dependencies = [
-    "mlflow (>=3.10.1,<4.0.0)",
-    "pandas (<3.0.0)",
-    "scikit-learn (>=1.8.0,<2.0.0)"
+    "mlflow==2.16.0",
+    "graphql-core==3.2.3", 
+    "graphene==3.3",        
+    "pandas<3.0.0",
+    "scikit-learn>=1.5.0",
+    "fastapi>=0.115.0",
+    "uvicorn>=0.30.0",
+    "dvc (>=3.67.1,<4.0.0)",
+    "lightgbm (>=4.6.0,<5.0.0)"
 ]
 
+[tool.poetry]
+package-mode = false
 
 [build-system]
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
+
 
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.2"
