@@ -1,0 +1,21 @@
+stages:
+  # Estágio 1: Processamento (Raw -> Processed)
+  process:
+    cmd: python src/data/transform_dataset.py
+    deps:
+      - data/raw/
+      - src/data/transform_dataset.py
+    outs:
+      - data/processed/fraud_table:
+          persist: true
+
+  # Estágio 2: Treinamento (Processed -> Model)
+  # train:
+  #   cmd: python src/models/train.py
+  #   deps:
+  #     - data/processed/fraud_table
+  #     - src/features/feature_engineering.py
+  #     - src/models/train.py
+  #   metrics:
+  #     - metrics.json:  # Se você salvar métricas em um JSON além do MLflow
+  #         cache: false
