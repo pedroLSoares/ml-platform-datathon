@@ -1,0 +1,6 @@
+outs:
+- md5: bf3139909eb4628f245c30aa839df29f.dir
+  size: 15145879
+  nfiles: 2
+  hash: md5
+  path: fraud_table

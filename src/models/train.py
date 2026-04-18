@@ -1,109 +1,100 @@
-# src/models/train.py
 import logging
-import dvc.api
-
-import mlflow
 import pandas as pd
-from sklearn.metrics import (
-    f1_score,
-    precision_score,
-    recall_score,
-    roc_auc_score,
-    average_precision_score
-)
+import mlflow
+import mlflow.sklearn
+from deltalake import DeltaTable
 from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.metrics import (
+    f1_score, precision_score, recall_score, 
+    roc_auc_score, average_precision_score
+)
 from mlflow.models.signature import infer_signature
 
+# Import do seu transformer que garante a paridade Treino-Produção
+from src.features.feature_engineering import IEEEFeatureTransformer
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-
-def get_df(
-        data_version: str
-):
-    rev_version = data_version if data_version != "latest" else None
-    with dvc.api.open(
-        path='data/raw/creditcard.csv',
-        repo='.', # Caminho do seu repositório Git
-        rev=rev_version
-    ) as f:
-        df = pd.read_csv(f)
-    return df
-
+def get_df(data_path: str = "data/processed/fraud_table"):
+    """ Lê a Delta Table da camada processed """
+    try:
+        logger.info(f"Lendo dados para treino de: {data_path}")
+        from deltalake import DeltaTable
+        dt = DeltaTable(data_path)
+        return dt.to_pandas()
+    except Exception as e:
+        logger.error(f"Erro ao ler tabela processed: {e}")
+        raise
 
 def train_and_log(
     target_col: str,
     model_name: str,
     model_class,
     model_params: dict,
+    data_path: str = "data/gold/fraud_features",
     test_size: float = 0.2,
-    data_version: str = "latest",
     random_state: int = 42,
 ) -> str:
-    """Treina modelo, loga tudo no MLflow, retorna run_id.
-
-    Args:
-        target_col: Nome da coluna target.
-        model_name: Nome para registro no MLflow.
-        model_class: Classe do modelo (ex: RandomForestClassifier).
-        model_params: Hiperparâmetros do modelo.
-        data_version: Versão do dataset a ser utilizado para treinamento
-        test_size: Proporção de teste.
-        random_state: Semente para reprodutibilidade.
-
-    Returns:
-        run_id do experimento MLflow.
     """
-    df = get_df(data_version)
+    Treina o pipeline completo e registra no MLflow.
+    """
+    # 1. Carregamento simplificado
+    df = get_df(data_path)
+    
     X = df.drop(columns=[target_col])
     y = df[target_col]
+
+    # Split Estratificado para manter a proporção de 2.65% de fraude
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state, stratify=y
     )
 
+    # 2. Definição do Pipeline 
+    # Mesmo com dados Gold, o Pipeline é vital para o Scaling e o deploy na API
+    pipeline = Pipeline([
+        ('preprocessor', IEEEFeatureTransformer()),
+        ('classifier', model_class(**model_params))
+    ])
+
     with mlflow.start_run(run_name=model_name) as run:
-        # Log de parâmetros
+        # Log de Tags de Governança
+        mlflow.set_tag("context", "datathon-fase05")
+        mlflow.set_tag("data_layer", "gold")
+        
+        # Log de Parâmetros
         mlflow.log_params(model_params)
-        mlflow.log_param("test_size", test_size)
-        mlflow.log_param("random_state", random_state)
         mlflow.log_param("n_features", X_train.shape[1])
-        mlflow.log_param("n_samples_train", X_train.shape[0])
 
-        # Tags padronizadas (obrigatório)
-        mlflow.set_tag("model_type", "classification")
-        mlflow.set_tag("framework", model_class.__module__.split(".")[0])
-        mlflow.set_tag("owner", "grupo-XX")
-        mlflow.set_tag("phase", "datathon-fase05")
+        # 3. Treinamento
+        logger.info(f"Iniciando treinamento: {model_name}")
+        pipeline.fit(X_train, y_train)
 
-        # Treino
-        model = model_class(**model_params)
-        model.fit(X_train, y_train)
-        y_pred = model.predict(X_test)
-        y_probs = model.predict_proba(X_test)[:, 1]
+        # 4. Avaliação
+        y_probs = pipeline.predict_proba(X_test)[:, 1]
+        y_pred = (y_probs > 0.5).astype(int)
 
-        # Métricas padronizadas
         metrics = {
             "auc": roc_auc_score(y_test, y_probs),
-            "auprc": average_precision_score(y_test, y_probs), # Métrica de ouro
-            "precision": precision_score(y_test, y_pred, zero_division=0),
-            "recall": recall_score(y_test, y_pred, zero_division=0),
-            "f1": f1_score(y_test, y_pred, zero_division=0),
+            "auprc": average_precision_score(y_test, y_probs), # Métrica de Ouro
+            "precision": precision_score(y_test, y_pred),
+            "recall": recall_score(y_test, y_pred),
+            "f1": f1_score(y_test, y_pred),
         }
         mlflow.log_metrics(metrics)
 
-        # Log do modelo
-        signature = infer_signature(X_test, y_pred)
+        # 5. Registro do Modelo com Assinatura (Schema)
+        signature = infer_signature(X_test.head(10), y_pred[:10])
+        
         mlflow.sklearn.log_model(
-            sk_model=model, 
+            sk_model=pipeline,
             artifact_path="model",
             signature=signature,
-            registered_model_name="FraudDetectionModel"
+            registered_model_name="Fraud-Detection-Pipeline"
         )
 
-        logger.info(
-            "Modelo %s treinado: AUC=%.4f, F1=%.4f",
-            model_name,
-            metrics["auc"],
-            metrics["f1"],
-        )
+        logger.info(f"✅ Treino Finalizado. Run ID: {run.info.run_id}")
+        logger.info(f"Métricas principais: AUC={metrics['auc']:.4f} | AUPRC={metrics['auprc']:.4f}")
 
         return run.info.run_id

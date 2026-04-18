@@ -1,0 +1,9 @@
+[
+    {
+        "query": "Analise a transa\u00e7\u00e3o 2987010. Por que ela foi marcada como fraude?",
+        "expected_output": "A transa\u00e7\u00e3o foi classificada como fraude devido ao uso de um navegador obsoleto (Chrome 62.0 for android) em dispositivo m\u00f3vel, associado ao ProductCD 'C' (Digital) com valor de $55.50, que est\u00e1 acima da m\u00e9dia para esta categoria.",
+        "contexts": [
+            "{'TransactionID': 2987010, 'isFraud': 1, 'TransactionAmt': 55.50, 'ProductCD': 'C', 'id_31': 'chrome 62.0 for android', 'DeviceType': 'mobile'}"
+        ]
+    }
+]

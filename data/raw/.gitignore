@@ -1,1 +1,2 @@
-/creditcard.csv
+*.csv
+/fraud_table
