@@ -1,7 +1,7 @@
 stages:
   # Estágio 1: Processamento (Raw -> Processed)
   process:
-    cmd: python src/data/transform_dataset.py
+    cmd: python -m src.data.transform_dataset
     deps:
       - data/raw/
       - src/data/transform_dataset.py

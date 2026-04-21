@@ -110,6 +110,7 @@ def train_and_log(
 
         # 5. Registro do Modelo com Assinatura (Schema)
         sample_input = X_test.head(10).copy()
+        print(f"Sample input para inferência:\n{sample_input.head()}")
         for col in sample_input.select_dtypes(include=['object']).columns:
             sample_input[col] = sample_input[col].astype(str)
 

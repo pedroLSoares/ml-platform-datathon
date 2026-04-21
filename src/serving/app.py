@@ -1,8 +1,8 @@
 import logging
 from fastapi import FastAPI, BackgroundTasks, HTTPException
 from pathlib import Path
-from feast.types import Float32, Int64
-from feast import Entity, Field
+from deltalake.writer import write_deltalake
+import pandas as pd
 from src.features.feature_store import fs_manager
 from src.serving.dto.train_request import TrainRequest
 from src.serving.dto.predict_request import PredictRequest
@@ -57,6 +57,41 @@ async def train_model(req: TrainRequest, background_tasks: BackgroundTasks):
         "dataset_version": req.data_version,
         "model": req.model_type
     }
+
+@app.post("/fv/predict")
+async def predict(transaction_id: int):
+    features = fs_manager.get_online_features(
+        view_name="fraud_master_view", 
+        transaction_id=transaction_id
+    )
+
+    df_inference = pd.DataFrame([features])
+
+    for col in df_inference.columns:
+        if df_inference[col].dtype == 'float64':
+            df_inference[col] = df_inference[col].astype('float32')
+        elif df_inference[col].dtype == 'int64':
+             df_inference[col] = df_inference[col].astype('int32')
+
+    try:
+        model_bundle = get_production_model("latest")
+        executor = model_bundle["executor"]
+        
+        # Removemos IDs e Timestamps se eles ainda estiverem no DF
+        X = df_inference.drop(columns=['TransactionID', 'event_timestamp'], errors='ignore')
+        
+        prediction = executor.predict(X)
+        probability = executor.predict_proba(X)[:, 1]
+
+        return {
+            "transaction_id": transaction_id,
+            "is_fraud": int(prediction[0]),
+            "fraud_probability": float(probability[0]),
+            "model_version": model_bundle["version"]
+        }
+    except Exception as e:
+        logger.error(f"❌ Erro na predição: {e}")
+        raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/predict")
 async def predict(req: PredictRequest):

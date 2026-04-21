@@ -1,20 +1,20 @@
 schema: '2.0'
 stages:
   process:
-    cmd: python src/data/transform_dataset.py
+    cmd: python -m src.data.transform_dataset
     deps:
     - path: data/raw/
       hash: md5
-      md5: 1c8d7436b6c93679dc1abbb5d3aa9a44.dir
-      size: 709880974
-      nfiles: 5
+      md5: 8d89e5286d08a3f3914b6805b27cfb42.dir
+      size: 713653111
+      nfiles: 6
     - path: src/data/transform_dataset.py
       hash: md5
-      md5: ee041684e3889b8810db472a17e9bc19
-      size: 2227
+      md5: 0b461e1fbaf21515ce85310e964c3af7
+      size: 4954
     outs:
     - path: data/processed/fraud_table
       hash: md5
-      md5: c7dd49f77aa0b1c5391d20e8224584b8.dir
-      size: 30259995
-      nfiles: 4
+      md5: 359c4bae29c449d2f74836b0b7d6cf7e.dir
+      size: 44788994
+      nfiles: 12

@@ -50,3 +50,4 @@ htmlcov/
 .vscode/
 
 datasets
+/data/feature_store

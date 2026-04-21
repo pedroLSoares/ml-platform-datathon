@@ -122,20 +122,41 @@ class FraudFeatureStore:
             ]
         ).to_df()
 
-    def get_online_features(self, transaction_id: int) -> Dict[str, Any]:
+    def get_online_features(self, view_name: str, transaction_id: int) -> Dict[str, Any]:
         """
-        Recupera features para a API (PREDIÇÃO).
-        Busca no SQLite/Redis em milissegundos.
+        Recupera TODAS as features de uma View dinamicamente.
+        Não precisa de hardcoding de nomes de colunas.
         """
-        response = self.store.get_online_features(
-            features=[
-                "fraud_main_view:TransactionAmt",
-                "fraud_main_view:dist1",
-                "fraud_main_view:id_31_encoded",
-            ],
-            entity_rows=[{"TransactionID": transaction_id}]
-        ).to_dict()
-        return response
+        try:
+            # 1. Introspecção: Busca a definição da View no Registry
+            # Isso garante que sempre buscaremos o que está registrado atualmente
+            view = self.store.get_feature_view(view_name)
+
+            
+            # 2. Monta a lista de features no formato "view_name:feature_name"
+            feature_refs = [f"{view_name}:{f.name}" for f in view.features]
+            
+            # 3. Busca no Online Store (SQLite/Redis)
+            # Passamos a entidade como o "Join Key" definido na view
+            entity_rows = [{"TransactionID": transaction_id}]
+            
+            response = self.store.get_online_features(
+                features=feature_refs,
+                entity_rows=entity_rows
+            ).to_dict()
+
+            # 4. "Flattening": O Feast retorna {"col": [val]}, 
+            # transformamos em {"col": val} para facilitar o consumo da API
+            flat_response = {k: v[0] for k, v in response.items()}
+            
+            # Removemos a chave do timestamp que o Feast adiciona automaticamente se não quisermos
+            flat_response.pop('event_timestamp', None)
+
+            return flat_response
+
+        except Exception as e:
+            logger.error(f"❌ Erro ao buscar features online para {view_name}: {e}")
+            raise
 
     def materialize(self):
         """Sincroniza o Online Store com os dados mais recentes do Offline."""

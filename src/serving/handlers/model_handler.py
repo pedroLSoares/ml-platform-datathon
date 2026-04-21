@@ -9,7 +9,8 @@ from datetime import datetime
 
 from src.models.train import train_and_log
 
-MODEL_NAME = "FraudDetectionModel"
+
+MODEL_NAME = "Fraud-Detection-Pipeline-Production"
 MODEL_MAP = {
     "lightgbm": LGBMClassifier
 }
@@ -56,6 +57,6 @@ def get_production_model(model_version: str):
 
 
     return  {
-        "executor": mlflow.pyfunc.load_model(model_uri),
+        "executor": mlflow.sklearn.load_model(model_uri),
         "version": actual_version,
     }

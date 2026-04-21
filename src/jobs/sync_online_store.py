@@ -6,28 +6,22 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("OnlineSyncJob")
 
 def run_sync():
-    """
-    Lê todas as Feature Views e sincroniza com o Online Store.
-    """
-    logger.info(f"🕒 Iniciando ciclo de sincronização: {datetime.now()}")
+    logger.info(f"🕒 Iniciando sincronização TOTAL (Full Materialize): {datetime.now()}")
     
     try:
-        # O Feast lista todas as views registradas no registry.db
-        all_views = fs_manager.store.list_feature_views()
-        
-        online_views = [fv.name for fv in all_views if fv.online]
-        
-        if not online_views:
-            logger.info("Nenhuma Feature View com 'online=True' encontrada para sincronizar.")
-            return
+        # 1. Definimos um range largo o suficiente para cobrir seus dados
+        # Como seu add_event_timestamp começa em 2026-01-01:
+        start_date = datetime(2025, 1, 1) 
+        end_date = datetime(2027, 1, 1) # Margem de segurança
 
-        logger.info(f"Views para sincronizar: {online_views}")
-
-        # Materialização Incremental: A inteligência do Feast em ação
-        # Ele só puxa o que mudou desde o último job
-        fs_manager.store.materialize_incremental(end_date=datetime.now())
+        # 2. O 'materialize' (sem o incremental) FORÇA a leitura de todo o range
+        # Isso vai apagar os nulos no SQLite e colocar os zeros do seu novo Parquet
+        fs_manager.store.materialize(
+            start_date=start_date,
+            end_date=end_date
+        )
         
-        logger.info("✅ Sincronização Offline -> Online concluída com sucesso.")
+        logger.info(f"✅ Sincronização TOTAL concluída. Range: {start_date} até {end_date}")
 
     except Exception as e:
         logger.error(f"❌ Falha no Job de Sincronização: {e}")

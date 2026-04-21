@@ -20,6 +20,9 @@ dependencies = [
     "faker (>=40.13.0,<41.0.0)",
     "deltalake (>=1.5.0,<2.0.0)",
     "seaborn (>=0.13.2,<0.14.0)",
+    "feast (>=0.44.0,<1.0.0)",
+    "prometheus-client>=0.20.0",
+    "evidently>=0.4.0",
 ]
 
 [tool.poetry]
