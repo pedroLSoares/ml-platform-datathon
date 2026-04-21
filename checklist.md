@@ -2,7 +2,7 @@
 📦 1. Data Management (A Fundação)
 O objetivo aqui é garantir que o dado seja rastreável, íntegro e seguro (compliance).
 
-- [ ] Dados Sintéticos (Dev): Script generator.py para criar volumetria e simular comportamento de fraude sem usar dados reais.
+- [x] Dados Sintéticos (Dev): Script generator.py para criar volumetria e simular comportamento de fraude sem usar dados reais.
 
 - [x] Delta Lake (Storage): Persistência em formato Delta (Parquet + Transaction Log) para garantir transações ACID e Time Travel.
 
@@ -13,7 +13,7 @@ O objetivo aqui é garantir que o dado seja rastreável, íntegro e seguro (comp
 🧠 2. Model Engineering (O Motor)
 Transformar dados brutos em inteligência, lidando com os desafios clássicos de fraude.
 
-- [ ] Tratamento de Desbalanceamento: Implementação do scale_pos_weight no LightGBM ou técnica similar.
+- [x] Tratamento de Desbalanceamento: Implementação do scale_pos_weight no LightGBM ou técnica similar.
 
 - [ ] Feature Scaling: Uso de RobustScaler (adequado para outliers) integrado ao fluxo de treino.
 
@@ -24,7 +24,7 @@ Transformar dados brutos em inteligência, lidando com os desafios clássicos de
 🏛️ 3. MLOps & Governança (O Cérebro)
 Garantir que o projeto seja reprodutível e que o ciclo de vida do modelo seja controlado.
 
-- [ ] Experiment Tracking (MLflow): Log centralizado de parâmetros, métricas de performance e tags de identificação.
+- [x] Experiment Tracking (MLflow): Log centralizado de parâmetros, métricas de performance e tags de identificação.
 
 - [ ] Model Registry: Registro do modelo com versionamento (v1, v2) e controle de estágios (Staging, Production).
 
@@ -35,11 +35,11 @@ Garantir que o projeto seja reprodutível e que o ciclo de vida do modelo seja c
 🔌 4. Model Serving (A Entrega)
 Colocar o modelo para trabalhar em "tempo real".
 
-- [ ] API FastAPI: Criação do endpoint /predict para receber o JSON de transação.
+- [x] API FastAPI: Criação do endpoint /predict para receber o JSON de transação.
 
 - [ ] Preprocessor Gateway: A API deve carregar o Scaler do MLflow e aplicá-lo ao dado de entrada antes de chamar o modelo.
 
-- [ ] Data Validation (Pydantic): Validar o payload de entrada na API para garantir que nenhum campo obrigatório esteja faltando.
+- [x] Data Validation (Pydantic): Validar o payload de entrada na API para garantir que nenhum campo obrigatório esteja faltando.
 
 - [ ] Model Downloader: Lógica para a API baixar sempre a versão Production do Registry ao iniciar.
 

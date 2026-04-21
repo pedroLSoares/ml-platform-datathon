@@ -1,4 +1,5 @@
 import logging
+import os
 import pandas as pd
 import mlflow
 import mlflow.sklearn
@@ -10,8 +11,11 @@ from sklearn.metrics import (
     roc_auc_score, average_precision_score
 )
 from mlflow.models.signature import infer_signature
+import argparse
+import sys
+from lightgbm import LGBMClassifier
+from mlflow.data.pandas_dataset import PandasDataset
 
-# Import do seu transformer que garante a paridade Treino-Produção
 from src.features.feature_engineering import IEEEFeatureTransformer
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
@@ -19,11 +23,22 @@ logger = logging.getLogger(__name__)
 
 def get_df(data_path: str = "data/processed/fraud_table"):
     """ Lê a Delta Table da camada processed """
+    # env = os.environ.get("ENVIRONMENT", "production").lower()
+    
+    # if env == "dev":
+    #     logger.info("🔧 Modo DEV detectado - usando dados sintéticos")
+    #     from src.data.generator import generate_fraud_data
+    #     df = generate_fraud_data(n_samples=5000)
+    #     return df, 0  # versão 0 para dados sintéticos
+    
     try:
         logger.info(f"Lendo dados para treino de: {data_path}")
         from deltalake import DeltaTable
         dt = DeltaTable(data_path)
-        return dt.to_pandas()
+        version = dt.version()
+
+
+        return dt.to_pandas(), version
     except Exception as e:
         logger.error(f"Erro ao ler tabela processed: {e}")
         raise
@@ -35,35 +50,41 @@ def train_and_log(
     model_params: dict,
     data_path: str = "data/gold/fraud_features",
     test_size: float = 0.2,
-    random_state: int = 42,
+    random_state: int = 42
 ) -> str:
     """
     Treina o pipeline completo e registra no MLflow.
     """
-    # 1. Carregamento simplificado
-    df = get_df(data_path)
+    df, data_version = get_df(data_path)
     
     X = df.drop(columns=[target_col])
     y = df[target_col]
 
-    # Split Estratificado para manter a proporção de 2.65% de fraude
     X_train, X_test, y_train, y_test = train_test_split(
         X, y, test_size=test_size, random_state=random_state, stratify=y
     )
 
-    # 2. Definição do Pipeline 
-    # Mesmo com dados Gold, o Pipeline é vital para o Scaling e o deploy na API
     pipeline = Pipeline([
         ('preprocessor', IEEEFeatureTransformer()),
         ('classifier', model_class(**model_params))
     ])
 
     with mlflow.start_run(run_name=model_name) as run:
-        # Log de Tags de Governança
-        mlflow.set_tag("context", "datathon-fase05")
-        mlflow.set_tag("data_layer", "gold")
+        mlflow.set_tags({
+        "model_type": "classification",
+        "framework": "lightgbm",
+        "risk_level": "high",
+        "training_data_version": str(data_version),
+        })
         
-        # Log de Parâmetros
+        # dataset: PandasDataset = mlflow.data.from_pandas(
+        # df, 
+        # source=data_path, # O caminho da Delta Table
+        # name="ieee_fraud_gold_dataset",
+        # targets=target_col
+        # )
+        
+        # mlflow.log_input(dataset, context="training")
         mlflow.log_params(model_params)
         mlflow.log_param("n_features", X_train.shape[1])
 
@@ -71,7 +92,6 @@ def train_and_log(
         logger.info(f"Iniciando treinamento: {model_name}")
         pipeline.fit(X_train, y_train)
 
-        # 4. Avaliação
         y_probs = pipeline.predict_proba(X_test)[:, 1]
         y_pred = (y_probs > 0.5).astype(int)
 
@@ -85,7 +105,11 @@ def train_and_log(
         mlflow.log_metrics(metrics)
 
         # 5. Registro do Modelo com Assinatura (Schema)
-        signature = infer_signature(X_test.head(10), y_pred[:10])
+        sample_input = X_test.head(10).copy()
+        for col in sample_input.select_dtypes(include=['object']).columns:
+            sample_input[col] = sample_input[col].astype(str)
+
+        signature = infer_signature(sample_input, y_pred[:10])
         
         mlflow.sklearn.log_model(
             sk_model=pipeline,
@@ -98,3 +122,52 @@ def train_and_log(
         logger.info(f"Métricas principais: AUC={metrics['auc']:.4f} | AUPRC={metrics['auprc']:.4f}")
 
         return run.info.run_id
+    
+
+def run_cli():
+    """
+    Interface de linha de comando para o treinamento do modelo.
+    Permite configurar parâmetros essenciais sem alterar o código.
+    """
+    parser = argparse.ArgumentParser(description="Pipeline de Treinamento - IEEE-CIS Fraud Detection")
+
+    parser.add_argument("--data-path", type=str, default="data/processed/fraud_table", 
+                        help="Caminho para a Delta Table processada")
+    parser.add_argument("--model-name", type=str, default="lgbm_fraud_detection", 
+                        help="Nome do experimento no MLflow")
+    
+    parser.add_argument("--learning-rate", type=float, default=0.05, help="Taxa de aprendizado")
+    parser.add_argument("--random-state", type=int, default=42, help="Semente de aleatoriedade")
+
+    args = parser.parse_args()
+
+    lgbm_params = {
+        "objective": "binary",
+        "metric": "auc",
+        "learning_rate": args.learning_rate,
+        "scale_pos_weight": 36,  # Ajuste para desbalanceamento (2.65%)
+        "verbose": -1,
+        "random_state": args.random_state
+    }
+
+    try:
+        logger.info("🚀 Iniciando processo via CLI...")
+        
+        run_id = train_and_log(
+            target_col="isFraud",
+            model_name=args.model_name,
+            model_class=LGBMClassifier,
+            model_params=lgbm_params,
+            data_path=args.data_path,
+            random_state=args.random_state
+        )
+        
+        logger.info(f"✨ Treinamento concluído com sucesso! Run ID: {run_id}")
+        
+    except Exception as e:
+        logger.error(f"💥 Falha crítica na execução: {e}")
+        e.with_traceback()
+        sys.exit(1)
+
+if __name__ == "__main__":
+    run_cli()

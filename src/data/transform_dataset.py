@@ -34,9 +34,6 @@ def build_processed_table(raw_path: str, processed_path: str):
         logger.info("Executando Join (Transaction + Identity)...")
         df_processed = pd.merge(train_trans, train_ident, on='TransactionID', how='left')
 
-        logger.info("Otimizando uso de memória...")
-        df_processed = reduce_mem_usage(df_processed)
-
         logger.info(f"Salvando tabela consolidada em: {processed_path}")
         # Salvamos em Delta Lake na pasta processed
         write_deltalake(processed_path, df_processed, mode="overwrite")
