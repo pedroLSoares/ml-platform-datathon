@@ -7,24 +7,26 @@ on:
     branches: [ master ]
 
 jobs:
-  quality-gate:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v3
-
-      - name: Set up Python
-        uses: actions/setup-python@v4
-        with: { python-version: '3.10' }
-
   test-training:
     needs: quality-gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v3
-      - name: Generate Synthetic Data for Smoke Test
-        run: python -m src.data.generator
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+          cache: 'poetry'
+
+      - name: Install dependencies
+        run: poetry install
+
+      - name: Generate Synthetic Data
+        run: poetry run python -m src.data.generator
 
       - name: Run Training
-        run: python -m src.models.train
-        env:
-          MLFLOW_TRACKING_URI: ${{ secrets.MLFLOW_TRACKING_URI }}
+        run: poetry run python -m src.models.train --smoke-test
