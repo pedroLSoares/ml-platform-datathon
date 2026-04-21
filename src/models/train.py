@@ -77,14 +77,7 @@ def train_and_log(
         "training_data_version": str(data_version),
         })
         
-        # dataset: PandasDataset = mlflow.data.from_pandas(
-        # df, 
-        # source=data_path, # O caminho da Delta Table
-        # name="ieee_fraud_gold_dataset",
-        # targets=target_col
-        # )
-        
-        # mlflow.log_input(dataset, context="training")
+
         mlflow.log_params(model_params)
         mlflow.log_param("n_features", X_train.shape[1])
 

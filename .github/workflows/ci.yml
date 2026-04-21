@@ -18,8 +18,8 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v4
         with:
-          python-version: '3.10'
-          cache: 'poetry' # Otimiza o tempo de build cacheando as deps
+          python-version: '3.12'
+          cache: 'poetry'
 
   test-training:
     needs: quality-gate
