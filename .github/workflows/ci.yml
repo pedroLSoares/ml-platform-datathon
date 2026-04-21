@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v3
       - name: Generate Synthetic Data for Smoke Test
-        run: python tests/generate_mock_data.py 
+        run: python -m src.data.generator
 
       - name: Run Training
         run: python -m src.models.train

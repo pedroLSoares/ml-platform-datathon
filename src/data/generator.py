@@ -1,49 +1,72 @@
 import pandas as pd
 import numpy as np
 import os
-from deltalake.writer import write_deltalake 
+from deltalake import write_deltalake
 
-def generate_fraud_data(n_samples=5000, fraud_ratio=0.01):
-    # ... (sua lógica de geração permanece idêntica e correta) ...
+def generate_synthetic_data(n_samples=5000, fraud_ratio=0.03):
+    """
+    Gera dados sintéticos que mimetizam o schema do IEEE-CIS para testes de pipeline.
+    """
     np.random.seed(42)
+    
+    # 1. Definindo as proporções
     n_frauds = int(n_samples * fraud_ratio)
     n_normals = n_samples - n_frauds
-    v_cols = [f'V{i}' for i in range(1, 29)]
     
-    data_normal = np.random.normal(loc=0, scale=1, size=(n_normals, 28))
-    data_fraud = np.random.normal(loc=1.5, scale=2, size=(n_frauds, 28))
+    # 2. Gerando colunas numéricas base
+    data = {
+        'TransactionID': np.arange(n_samples),
+        'isFraud': [0] * n_normals + [1] * n_frauds,
+        'TransactionDT': np.random.randint(86400, 86400*30, n_samples),
+        'TransactionAmt': np.concatenate([
+            np.random.normal(100, 50, n_normals),
+            np.random.normal(500, 200, n_frauds) # Fraudes costumam ser mais caras
+        ]),
+        'dist1': np.random.uniform(0, 100, n_samples),
+        'C1': np.random.randint(1, 10, n_samples),
+        'C2': np.random.randint(1, 10, n_samples),
+    }
     
-    df_v_normal = pd.DataFrame(data_normal, columns=v_cols)
-    df_v_fraud = pd.DataFrame(data_fraud, columns=v_cols)
+    df = pd.DataFrame(data)
+    
+    # 3. Gerando as colunas de "Texto" (os vilões que o Transformer limpa)
+    browsers = ['chrome 62.0 for android', 'safari 11.0', 'Trident/7.0', 'edge 15.0', None]
+    devices = ['Windows', 'iOS Device', 'MacOS', 'Samsung SM-G935F', None]
+    emails = ['gmail.com', 'outlook.com', 'yahoo.com', 'anonymous.com', None]
+    
+    df['id_31'] = np.random.choice(browsers, n_samples)
+    df['DeviceInfo'] = np.random.choice(devices, n_samples)
+    df['R_emaildomain'] = np.random.choice(emails, n_samples)
+    
+    # Adicionando as colunas M1-M9 (booleans representados como T/F/None)
+    for i in range(1, 10):
+        df[f'M{i}'] = np.random.choice(['T', 'F', None], n_samples)
 
-    df_v_normal['Time'] = np.random.uniform(0, 172800, n_normals)
-    df_v_normal['Amount'] = np.random.exponential(scale=100, size=n_normals)
-    df_v_normal['Class'] = 0
+    # Adicionando colunas que costumam vir nulas (para testar o MLflow Signature)
+    df['id_23'] = None 
+    df['id_27'] = np.random.choice(['Found', 'NotFound', None], n_samples)
 
-    df_v_fraud['Time'] = np.random.uniform(0, 172800, n_frauds)
-    df_v_fraud['Amount'] = np.random.exponential(scale=250, size=n_frauds)
-    df_v_fraud['Class'] = 1
-
-    df = pd.concat([df_v_normal, df_v_fraud]).sample(frac=1).reset_index(drop=True)
-    cols_order = ['Time'] + v_cols + ['Amount', 'Class']
-    return df[cols_order]
+    # Embaralhar
+    return df.sample(frac=1).reset_index(drop=True)
 
 if __name__ == "__main__":
-    # Caminhos
-    output_csv = "data/raw/fraud_data_dev.csv"
-    output_delta = "data/raw/fraud_table" # Delta é uma pasta, não um arquivo
+    # Garantir que as pastas existem
+    os.makedirs("data/raw", exist_ok=True)
+    os.makedirs("data/processed", exist_ok=True)
+
+    output_delta = "data/processed/fraud_table"
     
-    print(f"🚀 Gerando dados sintéticos...")
-    df = generate_fraud_data(n_samples=10000)
+    print(f"🚀 Gerando {1000} amostras para Smoke Test...")
+    df = generate_ieee_mock_data(n_samples=1000)
     
-    # 1. Salva CSV (Opcional, bom para inspeção rápida)
-    df.to_csv(output_csv, index=False)
+    # Ajustando Dtypes para evitar erros de objeto puro onde possível
+    # Mas mantendo strings para testar o Transformer
     
-    # 2. Salva Delta Table (O padrão Ouro de MLE)
-    # mode="overwrite" garante que se você rodar de novo, ele atualiza a tabela
+    print(f"📦 Salvando Delta Table em: {output_delta}")
+    
+    # mode="overwrite" é essencial para o CI/CD poder rodar várias vezes
     write_deltalake(output_delta, df, mode="overwrite")
     
-    print(f"✅ Sucesso!")
-    print(f"📂 CSV salvo em: {output_csv}")
-    print(f"📦 Delta Table salva em: {output_delta}")
-    print(f"📊 Fraudes: {df['Class'].sum()} ({df['Class'].mean()*100:.2f}%)")
+    print(f"✅ Dados prontos para o Pipeline!")
+    print(f"📊 Schema gerado: {list(df.columns[:10])}...")
+    print(f"🚨 Target (isFraud) detectado: {df['isFraud'].sum()} casos.")
