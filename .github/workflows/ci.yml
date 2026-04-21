@@ -43,4 +43,4 @@ jobs:
         run: poetry run python -m src.data.generator
 
       - name: Run Training
-        run: poetry run python -m src.models.train --smoke-test
+        run: poetry run python -m src.models.train --version-type preview

@@ -50,10 +50,14 @@ def train_and_log(
     model_params: dict,
     data_path: str = "data/gold/fraud_features",
     test_size: float = 0.2,
-    random_state: int = 42
+    random_state: int = 42,
+    version_type: str = "production"
 ) -> str:
     """
     Treina o pipeline completo e registra no MLflow.
+    
+    Args:
+        version_type: "preview" para teste/validação, "production" para versão definitiva
     """
     df, data_version = get_df(data_path)
     
@@ -69,12 +73,20 @@ def train_and_log(
         ('classifier', model_class(**model_params))
     ])
 
+    # Define o nome do modelo registrado baseado no tipo de versão
+    registered_name = f"Fraud-Detection-Pipeline-{version_type.capitalize()}"
+    if version_type == "preview":
+        logger.info("📝 Treinando versão PREVIEW do modelo")
+    else:
+        logger.info("🚀 Treinando versão PRODUCTION do modelo")
+
     with mlflow.start_run(run_name=model_name) as run:
         mlflow.set_tags({
         "model_type": "classification",
         "framework": "lightgbm",
         "risk_level": "high",
         "training_data_version": str(data_version),
+        "version_type": version_type,
         })
         
 
@@ -108,7 +120,7 @@ def train_and_log(
             sk_model=pipeline,
             artifact_path="model",
             signature=signature,
-            registered_model_name="Fraud-Detection-Pipeline"
+            registered_model_name=registered_name
         )
 
         logger.info(f"✅ Treino Finalizado. Run ID: {run.info.run_id}")
@@ -128,6 +140,8 @@ def run_cli():
                         help="Caminho para a Delta Table processada")
     parser.add_argument("--model-name", type=str, default="lgbm_fraud_detection", 
                         help="Nome do experimento no MLflow")
+    parser.add_argument("--version-type", type=str, default="production", choices=["preview", "production"],
+                        help="Tipo de versão: 'preview' para teste, 'production' para versão definitiva")
     
     parser.add_argument("--learning-rate", type=float, default=0.05, help="Taxa de aprendizado")
     parser.add_argument("--random-state", type=int, default=42, help="Semente de aleatoriedade")
@@ -152,7 +166,8 @@ def run_cli():
             model_class=LGBMClassifier,
             model_params=lgbm_params,
             data_path=args.data_path,
-            random_state=args.random_state
+            random_state=args.random_state,
+            version_type=args.version_type
         )
         
         logger.info(f"✨ Treinamento concluído com sucesso! Run ID: {run_id}")

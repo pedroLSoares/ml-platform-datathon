@@ -57,7 +57,7 @@ if __name__ == "__main__":
     output_delta = "data/processed/fraud_table"
     
     print(f"🚀 Gerando {1000} amostras para Smoke Test...")
-    df = generate_ieee_mock_data(n_samples=1000)
+    df = generate_synthetic_data(n_samples=1000)
     
     # Ajustando Dtypes para evitar erros de objeto puro onde possível
     # Mas mantendo strings para testar o Transformer
