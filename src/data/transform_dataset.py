@@ -1,50 +1,102 @@
-import pandas as pd
-import numpy as np
 import os
 import logging
+import pandas as pd
+from datetime import datetime, timedelta
 from deltalake.writer import write_deltalake
+from src.features.feature_store import fs_manager
+from src.features.feature_engineering import IEEEFeatureTransformer
+from feast import Entity, Field
+from feast.types import Float32, Int64
 
-logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-def reduce_mem_usage(df):
-    """ Otimização de tipos para economizar RAM no IEEE-CIS """
-    for col in df.columns:
-        col_type = df[col].dtype
-        if col_type != object:
-            c_min, c_max = df[col].min(), df[col].max()
-            if str(col_type)[:3] == 'int':
-                if c_min > np.iinfo(np.int8).min and c_max < np.iinfo(np.int8).max:
-                    df[col] = df[col].astype(np.int8)
-                elif c_min > np.iinfo(np.int16).min and c_max < np.iinfo(np.int16).max:
-                    df[col] = df[col].astype(np.int16)
-                else: df[col] = df[col].astype(np.int32)
-            else:
-                df[col] = df[col].astype(np.float32)
-        else:
-            df[col] = df[col].astype('category')
+def add_event_timestamp(df: pd.DataFrame) -> pd.DataFrame:
+    """Prepara o timestamp para o Point-in-Time Join do Feast."""
+    base_date = datetime(2026, 1, 1).replace(tzinfo=None)
+    df['event_timestamp'] = df['TransactionDT'].apply(lambda x: base_date + timedelta(seconds=x))
+    # Localiza UTC para compatibilidade Delta/Feast
+    df['event_timestamp'] = pd.to_datetime(df['event_timestamp']).dt.tz_localize('UTC')
     return df
 
-def build_processed_table(raw_path: str, processed_path: str):
+def build_gold_table(raw_transaction_path: str, gold_path: str, limit: int = 50000):
+    """
+    Fluxo de Composição:
+    1. Lê apenas as transações (RAW).
+    2. Enriquece consultando a 'identity_view' (já registrada no Feast).
+    3. Processa e salva a Tabela Gold e a Master View.
+    """
     try:
-        logger.info("Lendo CSVs da pasta data/raw/...")
-        train_trans = pd.read_csv(os.path.join(raw_path, "train_transaction.csv"), nrows=100000)  # Lendo apenas 100k linhas para teste
-        train_ident = pd.read_csv(os.path.join(raw_path, "train_identity.csv"), nrows=100000)  # Lendo apenas 100k linhas para teste
+        # 1. LEITURA DO DATASET PRINCIPAL
+        logger.info(f"📖 Lendo transações de: {raw_transaction_path}")
+        df_trans = pd.read_csv(raw_transaction_path, nrows=limit)
+        df_trans = add_event_timestamp(df_trans)
 
-        logger.info("Executando Join (Transaction + Identity)...")
-        df_processed = pd.merge(train_trans, train_ident, on='TransactionID', how='left')
-
-        logger.info(f"Salvando tabela consolidada em: {processed_path}")
-        # Salvamos em Delta Lake na pasta processed
-        write_deltalake(processed_path, df_processed, mode="overwrite")
+        # 2. ENRIQUECIMENTO VIA FEATURE STORE (O "Pulo do Gato")
+        # Criamos o Entity DataFrame (a base para o join)
+        entity_df = df_trans[["TransactionID", "event_timestamp"]]
         
-        logger.info("✅ Camada PROCESSED gerada com sucesso!")
+        logger.info("🔗 Consultando 'identity_view' para enriquecer transações...")
+        # O Feast busca os dados de identidade que já foram registrados/materializados
+        # Note: 'identity_view' deve ter sido criada anteriormente (via API ou script de carga)
+        enriched_features = fs_manager.store.get_historical_features(
+            entity_df=entity_df,
+            features=[
+                "identity_view:id_31", 
+                "identity_view:DeviceInfo",
+                "identity_view:DeviceType"
+            ]
+        ).to_df()
+
+        # Merge local para consolidar o dataset
+        df_final = df_trans.merge(enriched_features, on=["TransactionID", "event_timestamp"], how="left")
+
+        # 3. TRANSFORMAÇÃO PARA FORMATO NUMÉRICO
+        logger.info("🧪 Aplicando IEEEFeatureTransformer...")
+        transformer = IEEEFeatureTransformer()
+        df_gold = transformer.fit_transform(df_final)
+        df_gold = df_gold.reset_index(drop=True)
+
+        # 4. PERSISTÊNCIA NA CAMADA GOLD (DELTA LAKE)
+        logger.info(f"💾 Salvando Tabela Gold em: {gold_path}")
+        write_deltalake(
+            gold_path, 
+            df_gold, 
+            mode="overwrite", 
+            schema_mode="overwrite"
+        )
+        
+        # Snapshot Parquet para a Master View
+        master_parquet = os.path.abspath("data/processed/fraud_master.parquet")
+        df_gold.to_parquet(master_parquet, index=False)
+
+        # 5. REGISTRO DA MASTER VIEW (A "Bala de Prata" para a API)
+        logger.info("🚀 Registrando e Materializando Master View...")
+        fs_manager.create_view_from_source(
+            name="fraud_master_view",
+            entities=[Entity(name="TransactionID", join_keys=["TransactionID"])],
+            schema=[
+                Field(name="TransactionAmt", dtype=Float32),
+                Field(name="id_31_encoded", dtype=Int64),
+                Field(name="dist1", dtype=Float32),
+                # ... demais colunas do seu modelo
+            ],
+            file_path=master_parquet,
+            online=True
+        )
+
+        # Sincroniza com o banco Online (SQLite/Redis)
+        fs_manager.materialize()
+        
+        logger.info("✅ Dataset 'Gold' pronto e Master View online!")
 
     except Exception as e:
-        logger.error(f"❌ Erro no processamento: {e}")
+        logger.error(f"❌ Erro na composição do dataset: {e}")
         raise
 
 if __name__ == "__main__":
-    RAW_DIR = "data/raw"
-    PROCESSED_DIR = "data/processed/fraud_table" # Caminho alinhado com o professor
-    build_processed_table(RAW_DIR, PROCESSED_DIR)
+    # Caminhos baseados na sua estrutura DVC
+    TRANSACTIONS_RAW = "data/raw/train_transaction.csv"
+    GOLD_TABLE = "data/processed/fraud_table"
+    
+    build_gold_table(TRANSACTIONS_RAW, GOLD_TABLE)

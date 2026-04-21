@@ -1,6 +1,4 @@
 import logging
-import os
-import pandas as pd
 import mlflow
 import mlflow.sklearn
 from deltalake import DeltaTable
@@ -14,12 +12,12 @@ from mlflow.models.signature import infer_signature
 import argparse
 import sys
 from lightgbm import LGBMClassifier
-from mlflow.data.pandas_dataset import PandasDataset
-
 from src.features.feature_engineering import IEEEFeatureTransformer
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
+
+
 
 def get_df(data_path: str = "data/processed/fraud_table"):
     """ Lê a Delta Table da camada processed """
@@ -33,7 +31,7 @@ def get_df(data_path: str = "data/processed/fraud_table"):
     
     try:
         logger.info(f"Lendo dados para treino de: {data_path}")
-        from deltalake import DeltaTable
+        
         dt = DeltaTable(data_path)
         version = dt.version()
 
@@ -60,8 +58,9 @@ def train_and_log(
         version_type: "preview" para teste/validação, "production" para versão definitiva
     """
     df, data_version = get_df(data_path)
+    METADATA = ['TransactionID', 'event_timestamp']
     
-    X = df.drop(columns=[target_col])
+    X = df.drop(columns=[target_col] + METADATA)
     y = df[target_col]
 
     X_train, X_test, y_train, y_test = train_test_split(
