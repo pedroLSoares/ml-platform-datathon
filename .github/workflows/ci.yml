@@ -7,6 +7,20 @@ on:
     branches: [ master ]
 
 jobs:
+  quality-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+
+      - name: Install Poetry
+        run: pipx install poetry
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.10'
+          cache: 'poetry' # Otimiza o tempo de build cacheando as deps
+
   test-training:
     needs: quality-gate
     runs-on: ubuntu-latest
