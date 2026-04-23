@@ -10,13 +10,27 @@ from src.serving.dto.feature_view_request import FeatureViewRequest
 from src.serving.schema import EXPECTED_COLUMNS
 from src.serving.handlers.model_handler import MODEL_MAP, MODEL_NAME, run_training_task, get_production_model
 from src.serving.handlers.feature_view_handler import handle_register_feature_view
+from datetime import datetime
 
 app = FastAPI(title="Fraud Detection ML Platform")
 
 logger = logging.getLogger(__name__)
-# Diretório para salvar uploads temporários
 UPLOAD_DIR = Path("data/uploads")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+def _register_inference_log(df_inference: pd.DataFrame, prediction: int, probability: float, model_version: str):
+    df_log = df_inference.copy()
+    df_log["prediction"] = int(prediction[0])
+    df_log["probability"] = float(probability[0])
+    df_log["model_version"] = model_version
+    df_log["inference_timestamp"] = datetime.now()
+
+    write_deltalake(
+        "data/monitoring/inference_logs", 
+        df_log, 
+        mode="append", 
+        schema_mode="merge"
+    )
 
 
 @app.get("/ping")
@@ -66,7 +80,6 @@ async def predict(transaction_id: int):
     )
 
     df_inference = pd.DataFrame([features])
-
     for col in df_inference.columns:
         if df_inference[col].dtype == 'float64':
             df_inference[col] = df_inference[col].astype('float32')
@@ -77,18 +90,21 @@ async def predict(transaction_id: int):
         model_bundle = get_production_model("latest")
         executor = model_bundle["executor"]
         
-        # Removemos IDs e Timestamps se eles ainda estiverem no DF
         X = df_inference.drop(columns=['TransactionID', 'event_timestamp'], errors='ignore')
         
         prediction = executor.predict(X)
         probability = executor.predict_proba(X)[:, 1]
 
+        # TODO: Make async
+        _register_inference_log(df_inference, prediction, probability, str(model_bundle["version"]))
+
         return {
             "transaction_id": transaction_id,
             "is_fraud": int(prediction[0]),
-            "fraud_probability": float(probability[0]),
+            "fraud_probability": round(float(probability[0]), 4),
             "model_version": model_bundle["version"]
         }
+
     except Exception as e:
         logger.error(f"❌ Erro na predição: {e}")
         raise HTTPException(status_code=500, detail=str(e))

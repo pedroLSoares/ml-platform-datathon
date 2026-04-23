@@ -91,6 +91,8 @@ def train_and_log(
 
         mlflow.log_params(model_params)
         mlflow.log_param("n_features", X_train.shape[1])
+        mlflow.log_param("test_size", test_size)
+        mlflow.log_param("random_state", random_state)
 
         # 3. Treinamento
         logger.info(f"Iniciando treinamento: {model_name}")

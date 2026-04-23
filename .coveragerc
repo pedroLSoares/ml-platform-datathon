@@ -1,0 +1,29 @@
+[coverage:run]
+source = src
+omit =
+    */tests/*
+    */venv/*
+    */__pycache__/*
+    */migrations/*
+    # Omitindo contratos de dados e boilerplate de rede
+    src/serving/dto/*
+    src/serving/handlers/*
+
+[coverage:report]
+# Ignora linhas que não possuem lógica executável real
+exclude_lines =
+    pragma: no cover
+    def __repr__
+    if self.debug:
+    if settings.DEBUG
+    raise AssertionError
+    raise NotImplementedError
+    if 0:
+    # Correção do padrão para o bloco de execução principal
+    if __name__ == .__main__.:
+    # Ignora definições de interface (Protocols) e métodos abstratos
+    class .*\bProtocol\):
+    @(abc\.)?abstractmethod
+
+[coverage:html]
+directory = htmlcov
