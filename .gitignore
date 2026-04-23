@@ -44,10 +44,40 @@ mlruns/
 .pytest_cache/
 .coverage
 htmlcov/
+coverage.xml
+*.cover
 
 # IDE settings
 .idea/
 .vscode/
+*.swp
+*.swo
+*~
 
-datasets
-/data/feature_store
+# OS files
+.DS_Store
+Thumbs.db
+
+# Datasets & Local data
+datasets/
+/data/feature_store/
+/data/golden_set/
+/data/monitoring/
+/data/processed/
+
+# Notebooks
+.ipynb_checkpoints/
+*.ipynb_checkpoints/
+
+# Environment files
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+
+# Temporary files
+*.tmp
+*.bak
+*.temp

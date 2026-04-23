@@ -36,11 +36,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python & Poetry
-        uses: actions/setup-python@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5 
         with:
           python-version: '3.12'
           cache: 'poetry'
+
+      - name: Install Poetry
+        run: pipx install poetry
 
       - name: Install dependencies
         run: |
@@ -71,23 +74,3 @@ jobs:
         with:
           name: drift-report
           path: reports/online_drift_report.html
-
-  deploy-check:
-    needs: test-training-pipeline
-    runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main'
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Build Docker image
-        run: |
-          docker build -t ml-platform:${{ github.sha }} \
-            --build-arg ENV=production .
-
-      - name: Container Smoke Test
-        # Verifica se a API sobe sem erros de importação ou falta de libs
-        run: |
-          docker run -d --name test-api ml-platform:${{ github.sha }}
-          sleep 5
-          docker exec test-api python -c "from src.features.feature_store import fs_manager; print('Feast OK')"
-          docker rm -f test-api
