@@ -6,7 +6,6 @@ on:
   push:
     branches: [ master, main ]
 
-# Permite que o GitHub Actions crie pastas e escreva relatórios
 permissions:
   contents: write
   pull-requests: write
@@ -17,14 +16,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 1. Instalar Poetry PRIMEIRO (para o cache do python-setup funcionar)
+      - name: Install Poetry
+        run: pipx install poetry
+
+      # 2. Setup Python com Cache
       - name: Set up Python
         uses: actions/setup-python@v5 
         with:
           python-version: '3.12'
           cache: 'poetry'
 
-      - name: Install Poetry
-        run: pipx install poetry
+      # 3. Instalar Dependências (Obrigatório para rodar o pytest)
+      - name: Install dependencies
+        run: poetry install --with dev
 
       - name: Run tests
         run: poetry run pytest --cov=src --cov-report=xml
@@ -40,19 +45,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Install Poetry
+        run: pipx install poetry
+
       - name: Set up Python
         uses: actions/setup-python@v5 
         with:
           python-version: '3.12'
           cache: 'poetry'
 
-      - name: Install Poetry
-        run: pipx install poetry
-
       - name: Install dependencies
-        run: |
-          pipx install poetry
-          poetry install
+        # Removi o pipx duplicado aqui dentro
+        run: poetry install
 
       - name: Initialize Environment
         run: |
@@ -63,14 +67,12 @@ jobs:
         run: poetry run python -m src.data.generator
 
       - name: 2. Run Data Transformation (The Bridge)
-        # Este passo é vital para criar a Delta Table que o treino exige
         run: poetry run python -m src.data.transform_dataset
 
       - name: 3. Run Training (Preview Mode)
         run: poetry run python -m src.models.train --version-type preview
 
       - name: 4. Test Drift Report Logic
-        # Garante que o ajuste que fizemos no Evidently não quebrou o script
         run: poetry run python -m src.monitoring.drift_check
 
       - name: Upload Drift Report Artifact
