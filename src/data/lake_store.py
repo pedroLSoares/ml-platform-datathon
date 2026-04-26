@@ -14,12 +14,16 @@ class LakeStore:
         Args:
             storage_path: Prefixo base do data lake (ex.: `s3://fraud-lake`).
         """
-        self.storage_options = storage_options = {
+        raw_storage_options = {
             "AWS_ACCESS_KEY_ID": os.getenv("AWS_ACCESS_KEY_ID"),
             "AWS_SECRET_ACCESS_KEY": os.getenv("AWS_SECRET_ACCESS_KEY"),
             "AWS_ENDPOINT_URL": os.getenv("AWS_ENDPOINT_URL"),
             "AWS_REGION": os.getenv("AWS_REGION"),
             "AWS_ALLOW_HTTP": os.getenv("AWS_ALLOW_HTTP")
+        }
+        # deltalake exige dict[str, str]; valores None causam TypeError.
+        self.storage_options = {
+            key: value for key, value in raw_storage_options.items() if value is not None
         }
         self.storage_path = storage_path
 
@@ -33,12 +37,19 @@ class LakeStore:
             schema_mode: Estratégia para compatibilidade de schema.
         """
         try:
+            target_path = f"{self.storage_path}/{path}"
+            write_kwargs = {
+                "mode": mode,
+                "schema_mode": schema_mode,
+            }
+            # Para caminhos locais não passamos storage_options.
+            if target_path.startswith("s3://") and self.storage_options:
+                write_kwargs["storage_options"] = self.storage_options
+
             write_deltalake(
-                self.storage_path + "/" + path, 
-                df, 
-                mode=mode, 
-                schema_mode=schema_mode,
-                storage_options=self.storage_options
+                target_path,
+                df,
+                **write_kwargs
             )
         except Exception as e:
             logger.exception(f"Erro ao salvar dados no Lake Store: {str(e)}")

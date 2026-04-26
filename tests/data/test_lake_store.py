@@ -21,6 +21,17 @@ def test_save_calls_write_deltalake_with_expected_arguments(mock_write):
     assert "storage_options" in kwargs
 
 
+@patch("src.data.lake_store.write_deltalake")
+def test_save_does_not_send_storage_options_for_local_paths(mock_write):
+    store = LakeStore(storage_path="data")
+    df = pd.DataFrame({"a": [1, 2]})
+
+    store.save(df, "processed/fraud_table", mode="overwrite", schema_mode="merge")
+
+    _args, kwargs = mock_write.call_args
+    assert "storage_options" not in kwargs
+
+
 @patch("src.data.lake_store.write_deltalake", side_effect=RuntimeError("write failed"))
 def test_save_raises_when_write_fails(_mock_write):
     store = LakeStore(storage_path="s3://fraud-lake")
