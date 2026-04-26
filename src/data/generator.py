@@ -1,8 +1,7 @@
 import pandas as pd
 import numpy as np
 import os
-from deltalake import write_deltalake
-from src.data.lake_store import lake_store
+from src.data.lake_store import LakeStore
 
 def generate_synthetic_data(n_samples=5000, fraud_ratio=0.03):
     """
@@ -73,7 +72,10 @@ if __name__ == "__main__":
     print(f"📦 Salvando Delta Table em: {output_delta}")
     
     # mode="overwrite" é essencial para o CI/CD poder rodar várias vezes
-    lake_store.save(df, output_delta, mode="overwrite")
+    lakeStore = LakeStore(
+        storage_path=""
+    )
+    lakeStore.save(df, output_delta, mode="overwrite")
     
     print(f"✅ Dados prontos para o Pipeline!")
     print(f"📊 Schema gerado: {list(df.columns[:10])}...")
