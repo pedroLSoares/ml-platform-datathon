@@ -10,6 +10,11 @@ DRIFT_COUNT = Gauge('ml_model_drift_count', 'Número de colunas com drift')
 FRAUD_PROB_AVG = Gauge('ml_model_prediction_avg', 'Média da probabilidade de fraude nas últimas inferências')
 
 def update_metrics():
+    """Calcula e publica métricas de drift e probabilidade média.
+
+    Lê dados de referência e inferência no Delta Lake, executa `DataDriftPreset`
+    e atualiza os Gauges expostos no endpoint Prometheus.
+    """
     try:
         ref_df = DeltaTable("s3://fraud-lake/gold/fraud_table").to_pandas()
         cur_df = DeltaTable("s3://fraud-lake/monitoring/inference_logs").to_pandas()

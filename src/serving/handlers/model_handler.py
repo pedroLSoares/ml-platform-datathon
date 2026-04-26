@@ -18,6 +18,11 @@ MODEL_MAP = {
 
 
 def run_training_task(req: TrainRequest):
+    """Executa treinamento assíncrono a partir do payload da API.
+
+    Args:
+        req: DTO com tipo de modelo, parâmetros e split de teste.
+    """
     try:
         model_class = MODEL_MAP.get(req.model_type)
         if not model_class:
@@ -42,6 +47,14 @@ def run_training_task(req: TrainRequest):
 
 
 def get_production_model(model_version: str):
+    """Carrega modelo registrado no MLflow Model Registry.
+
+    Args:
+        model_version: Versão explícita ou `latest`.
+
+    Returns:
+        dict: Executor carregado e versão resolvida.
+    """
     client = MlflowClient()
     mlflow.set_tracking_uri("http://mlflow_server:5000")
 

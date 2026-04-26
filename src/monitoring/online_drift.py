@@ -9,6 +9,14 @@ logger = logging.getLogger(__name__)
 
 
 def run_online_drift_check():
+    """Executa checagem de drift online e publica métricas no Prometheus.
+
+    O fluxo:
+    1) carrega base de referência e inferências recentes,
+    2) calcula drift com Evidently,
+    3) salva relatório HTML,
+    4) atualiza métricas agregadas de drift.
+    """
     ref_df = DeltaTable("data/processed/fraud_table").to_pandas()
     cur_df = DeltaTable("data/monitoring/inference_logs").to_pandas()
 

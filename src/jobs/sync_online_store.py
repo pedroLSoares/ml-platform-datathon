@@ -6,6 +6,11 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("OnlineSyncJob")
 
 def run_sync():
+    """Executa full materialization do Feast para popular online store.
+
+    Materializa um intervalo fixo amplo para cobrir dados históricos
+    utilizados nas consultas online.
+    """
     logger.info(f"🕒 Iniciando sincronização TOTAL (Full Materialize): {datetime.now()}")
     
     try:

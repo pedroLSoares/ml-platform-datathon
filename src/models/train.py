@@ -22,7 +22,14 @@ logger = logging.getLogger(__name__)
 
 
 def get_df(data_path: str = "data/processed/fraud_table"):
-    """ Lê a Delta Table da camada processed """
+    """Carrega dataset de treino a partir de uma Delta Table.
+
+    Args:
+        data_path: Caminho da tabela na camada processed.
+
+    Returns:
+        tuple[pd.DataFrame, int]: Dados em memória e versão da tabela Delta.
+    """
     # env = os.environ.get("ENVIRONMENT", "production").lower()
     
     # if env == "dev":

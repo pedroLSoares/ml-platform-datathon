@@ -6,7 +6,14 @@ from src.data.lake_store import lake_store
 
 def generate_synthetic_data(n_samples=5000, fraud_ratio=0.03):
     """
-    Gera dados sintéticos que mimetizam o schema do IEEE-CIS para testes de pipeline.
+    Gera dados sintéticos com schema semelhante ao IEEE-CIS Fraud.
+
+    Args:
+        n_samples: Quantidade total de linhas a gerar.
+        fraud_ratio: Fração esperada da classe fraudulenta (0-1).
+
+    Returns:
+        pd.DataFrame: Dataset embaralhado pronto para testes de pipeline.
     """
     np.random.seed(42)
     

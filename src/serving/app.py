@@ -28,6 +28,7 @@ UPLOAD_DIR = Path("data/uploads")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
 def _register_inference_log(df_inference: pd.DataFrame, prediction: int, probability: float, model_version: str):
+    """Persiste payload e resultado de inferência na camada de monitoramento."""
     df_log = df_inference.copy()
     df_log["prediction"] = int(prediction[0])
     df_log["probability"] = float(probability[0])
@@ -39,6 +40,7 @@ def _register_inference_log(df_inference: pd.DataFrame, prediction: int, probabi
 
 @app.get("/ping")
 async def ping():
+    """Healthcheck simples para validação de disponibilidade da API."""
     return {
         "message": "Pong!"
     }
@@ -50,7 +52,7 @@ async def metrics():
     return get_metrics_text()
 
 def _run_data_transform_task(raw_s3_path: str, gold_path: str, limit: int):
-    """Executa transformação de dataset em background"""
+    """Executa transformação RAW->GOLD fora do ciclo da requisição HTTP."""
     try:
         logger.info(f"🔄 Iniciando transformação de dataset...")
         logger.info(f"   📥 RAW: {raw_s3_path}")
@@ -164,6 +166,7 @@ async def train_model(req: TrainRequest, background_tasks: BackgroundTasks):
 
 @app.post("/fv/predict")
 async def predict(transaction_id: int):
+    """Realiza inferência online consultando features no Feast."""
     start_time = time.time()
     try:
         features = fs_manager.get_online_features(
@@ -219,6 +222,7 @@ async def predict(transaction_id: int):
 
 @app.post("/predict")
 async def predict(req: PredictRequest):
+    """Endpoint de predição por payload tabular já pré-processado."""
     try:
         model = get_production_model(req.model_version)
         missing_cols = set(EXPECTED_COLUMNS) - set(df_input.columns)

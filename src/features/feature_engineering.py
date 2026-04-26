@@ -2,6 +2,7 @@ from sklearn.base import BaseEstimator, TransformerMixin
 
 class IEEEFeatureTransformer(BaseEstimator, TransformerMixin):
     def __init__(self):
+        """Define colunas categóricas que serão codificadas no `transform`."""
         # Lista expandida de categorias que o MLflow reclamou
         self.cat_columns = [
             'id_31', 'DeviceInfo', 'R_emaildomain', 'P_emaildomain',
@@ -10,9 +11,16 @@ class IEEEFeatureTransformer(BaseEstimator, TransformerMixin):
         self.cat_columns += [f'M{i}' for i in range(1, 10)]
 
     def fit(self, X, y=None):
+        """Mantém compatibilidade com API scikit-learn (fit sem estado)."""
         return self
 
     def transform(self, X):
+        """Aplica encoding categórico e normalização básica de tipos.
+
+        - Converte categorias em códigos inteiros.
+        - Preenche valores ausentes remanescentes com zero.
+        - Reduz float64 para float32 para diminuir custo e ruído de schema.
+        """
         X = X.copy()
         
         # 1. Tratar Colunas Categóricas

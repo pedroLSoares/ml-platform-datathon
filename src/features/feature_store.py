@@ -19,6 +19,7 @@ FS_ROOT = PROJECT_ROOT / "data" / "feature_store"
 
 class FraudFeatureStore:
     def __init__(self):
+        """Inicializa o repositório Feast local com registry e online store SQLite."""
         FS_ROOT.mkdir(parents=True, exist_ok=True)
         
         repo_config = RepoConfig(
@@ -70,11 +71,28 @@ class FraudFeatureStore:
         file_path: str,
         online: bool = True
     ):
-        """Cria uma Feature View lendo diretamente do MinIO."""
+        """Atalho para registrar uma Feature View a partir de um arquivo fonte.
+
+        Notes:
+            Esta função delega para `register_feature_views`. O parâmetro
+            `file_path` deve apontar para um CSV/Parquet acessível localmente
+            no runtime do serviço.
+        """
         self.register_feature_views(schema, "train_identity.parquet", entities, online)
 
     def register_feature_views(self, name, schema, path, entities,  online: bool = True):
-        """Registra Feature Views sem validação automática"""
+        """Registra entities e uma FeatureView no Feast.
+
+        Args:
+            name: Nome da Feature View.
+            schema: Lista de campos (`Field`) da view.
+            path: Caminho para CSV/Parquet com `event_timestamp`.
+            entities: Entidades Feast utilizadas como join key.
+            online: Se True, habilita materialização para online store.
+
+        Returns:
+            bool: `True` quando o apply é concluído com sucesso.
+        """
         
         try:
             final_path = self._ensure_parquet(path)
@@ -117,7 +135,15 @@ class FraudFeatureStore:
 
 
     def get_online_features(self, view_name: str, transaction_id: int) -> Dict[str, Any]:
-        """Busca features no SQLite/Redis de forma dinâmica."""
+        """Busca features online de uma Feature View para uma transação.
+
+        Args:
+            view_name: Nome da view registrada no Feast.
+            transaction_id: Valor da entidade `TransactionID`.
+
+        Returns:
+            Dict[str, Any]: Dicionário achatado com uma linha de features.
+        """
         try:
             # TODO: Validar se o transaction_id existe
             view = self.store.get_feature_view(view_name)
@@ -171,7 +197,11 @@ class FraudFeatureStore:
             raise
     
     def materialize(self, days: int = 30):
-        """Sincroniza o Online Store."""
+        """Materializa features para o online store em janela retroativa.
+
+        Args:
+            days: Quantidade de dias para trás a partir de agora.
+        """
         start_date = datetime.now() - timedelta(days=days)
         end_date = datetime.now()
         logger.info(f"🚀 Materializando de {start_date} até {end_date}")

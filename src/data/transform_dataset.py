@@ -12,7 +12,14 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(level
 logger = logging.getLogger(__name__)
 
 def add_event_timestamp(df: pd.DataFrame) -> pd.DataFrame:
-    """Prepara o timestamp para o Point-in-Time Join do Feast."""
+    """Cria `event_timestamp` a partir de `TransactionDT` para uso no Feast.
+
+    Args:
+        df: DataFrame de transações com coluna `TransactionDT` em segundos.
+
+    Returns:
+        pd.DataFrame: Mesmo dataframe com coluna `event_timestamp` normalizada.
+    """
     base_date = datetime(2026, 1, 1).replace(tzinfo=None)
     df['event_timestamp'] = df['TransactionDT'].apply(lambda x: base_date + timedelta(seconds=x))
     df['event_timestamp'] = pd.to_datetime(df['event_timestamp']).dt.tz_localize(None)
@@ -20,7 +27,19 @@ def add_event_timestamp(df: pd.DataFrame) -> pd.DataFrame:
 
 def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 50000):
     """
-    Lê o RAW do MinIO, enriquece via Feast e salva a Gold no MinIO.
+    Constrói camada Gold a partir de dados RAW e enriquecimento via Feast.
+
+    Etapas principais:
+    1) leitura do RAW,
+    2) point-in-time join com feature view,
+    3) transformação de features,
+    4) persistência da tabela Gold,
+    5) registro/materialização da master feature view.
+
+    Args:
+        raw_s3_path: Caminho da origem RAW.
+        gold_path: Destino da Delta Table Gold no lake.
+        limit: Limite de linhas para processamento.
     """
     try:
         # 1. LEITURA DO DATASET VIA S3

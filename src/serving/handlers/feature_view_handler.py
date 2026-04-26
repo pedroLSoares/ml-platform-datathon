@@ -36,6 +36,11 @@ def _convert_schema(schema_json: List[FeatureField]) -> List[Field]:
 
 
 def handle_register_feature_view(req: FeatureViewRequest):   
+    """Orquestra criação de entity/schema e registro da Feature View.
+
+    Args:
+        req: Payload da API com nome, caminho e schema de features.
+    """
     entity = Entity(
         name="transaction_id",
         join_keys=["TransactionID"],
