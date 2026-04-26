@@ -81,3 +81,6 @@ logs/
 *.tmp
 *.bak
 *.temp
+reports/
+data/minio_data/
+data/mlflow_data/

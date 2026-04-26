@@ -1,16 +1,25 @@
 import logging
-from fastapi import FastAPI, BackgroundTasks, HTTPException
+import sqlite3
+from fastapi import FastAPI, BackgroundTasks, HTTPException, Response
+from fastapi.responses import PlainTextResponse
 from pathlib import Path
-from deltalake.writer import write_deltalake
 import pandas as pd
+import time
+from src.data.lake_store import lake_store
+from src.data.transform_dataset import build_gold_table
 from src.features.feature_store import fs_manager
 from src.serving.dto.train_request import TrainRequest
 from src.serving.dto.predict_request import PredictRequest
 from src.serving.dto.feature_view_request import FeatureViewRequest
+from src.serving.dto.transform_request import DataTransformRequest
 from src.serving.schema import EXPECTED_COLUMNS
 from src.serving.handlers.model_handler import MODEL_MAP, MODEL_NAME, run_training_task, get_production_model
 from src.serving.handlers.feature_view_handler import handle_register_feature_view
+from src.monitoring.metrics import record_inference_metrics, inference_errors, get_metrics_text
 from datetime import datetime
+from src.jobs.sync_online_store import run_sync
+
+
 
 app = FastAPI(title="Fraud Detection ML Platform")
 
@@ -25,12 +34,7 @@ def _register_inference_log(df_inference: pd.DataFrame, prediction: int, probabi
     df_log["model_version"] = model_version
     df_log["inference_timestamp"] = datetime.now()
 
-    write_deltalake(
-        "data/monitoring/inference_logs", 
-        df_log, 
-        mode="append", 
-        schema_mode="merge"
-    )
+    lake_store.save(df_log, "monitoring/inference_logs", mode="append", schema_mode="merge")
 
 
 @app.get("/ping")
@@ -38,6 +42,90 @@ async def ping():
     return {
         "message": "Pong!"
     }
+
+@app.get("/metrics", response_class=PlainTextResponse)
+async def metrics():
+    """Endpoint de métricas Prometheus"""
+    logger.info("Métricas solicitadas")
+    return get_metrics_text()
+
+def _run_data_transform_task(raw_s3_path: str, gold_path: str, limit: int):
+    """Executa transformação de dataset em background"""
+    try:
+        logger.info(f"🔄 Iniciando transformação de dataset...")
+        logger.info(f"   📥 RAW: {raw_s3_path}")
+        logger.info(f"   📤 GOLD: {gold_path}")
+        logger.info(f"   📊 Limite: {limit:,} linhas")
+        
+        build_gold_table(raw_s3_path, gold_path, limit)
+        
+        logger.info(f"✅ Transformação de dataset concluída com sucesso!")
+    except Exception as e:
+        logger.error(f"❌ Erro na transformação de dataset: {str(e)}", exc_info=True)
+        raise
+
+
+@app.post("/sync-dataset")
+async def sync_dataset():
+    """Endpoint para sincronização de dataset"""
+    return run_sync()
+
+
+
+@app.post("/transform-dataset")
+async def transform_dataset(req: DataTransformRequest, background_tasks: BackgroundTasks):
+    """
+    Aciona a transformação do dataset (RAW -> GOLD).
+    Executa em background para evitar timeout.
+    
+    Args:
+        raw_s3_path: Caminho S3 do arquivo RAW
+        gold_path: Caminho de destino da tabela Gold
+        limit: Número máximo de linhas a processar
+    
+    Returns:
+        Status da operação iniciada
+    """
+    try:
+        logger.info(f"📋 Request recebido para transformação de dataset")
+        
+        # Validar caminhos
+        if not req.raw_s3_path.startswith('s3://'):
+            raise HTTPException(
+                status_code=400, 
+                detail="raw_s3_path deve ser um caminho S3 válido (s3://...)"
+            )
+        
+        # Agendar execução em background
+        background_tasks.add_task(
+            _run_data_transform_task,
+            req.raw_s3_path,
+            req.gold_path,
+            req.limit
+        )
+        
+        return {
+            "status": "initiated",
+            "message": "Transformação de dataset iniciada em background",
+            "config": {
+                "raw_s3_path": req.raw_s3_path,
+                "gold_path": req.gold_path,
+                "limit": req.limit
+            },
+            "next_steps": [
+                "1. Aguarde o processamento (tempo varia conforme o limite)",
+                "2. Monitore os logs da API",
+                "3. Valide a tabela Gold em s3://fraud-lake/<gold_path>"
+            ]
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.error(f"❌ Erro ao iniciar transformação: {str(e)}")
+        raise HTTPException(
+            status_code=500, 
+            detail=f"Erro ao iniciar transformação de dataset: {str(e)}"
+        )
 
 @app.post("/feature-view/register")
 async def register_feature_view(
@@ -57,10 +145,12 @@ async def register_feature_view(
         }
 
     except Exception as e:
+        logger.error(f"❌ Erro ao registrar Feature View: {str(e)}")
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/train")
 async def train_model(req: TrainRequest, background_tasks: BackgroundTasks):
+    """Aciona treinamento do modelo em background"""
     if req.model_type not in MODEL_MAP:
         raise HTTPException(status_code=400, detail="Modelo inválido")
     
@@ -74,19 +164,25 @@ async def train_model(req: TrainRequest, background_tasks: BackgroundTasks):
 
 @app.post("/fv/predict")
 async def predict(transaction_id: int):
-    features = fs_manager.get_online_features(
-        view_name="fraud_master_view", 
-        transaction_id=transaction_id
-    )
-
-    df_inference = pd.DataFrame([features])
-    for col in df_inference.columns:
-        if df_inference[col].dtype == 'float64':
-            df_inference[col] = df_inference[col].astype('float32')
-        elif df_inference[col].dtype == 'int64':
-             df_inference[col] = df_inference[col].astype('int32')
-
+    start_time = time.time()
     try:
+        features = fs_manager.get_online_features(
+            view_name="fraud_master_view", 
+            transaction_id=transaction_id
+        )
+
+        df_inference = pd.DataFrame([features])
+        null_columns = df_inference.columns[df_inference.isnull().all()]
+        if not null_columns.empty:
+            logger.warning(f"Colunas com todos os valores nulos em df_inference: {list(null_columns)}")
+
+            
+        for col in df_inference.columns:
+            if df_inference[col].dtype == 'float64':
+                df_inference[col] = df_inference[col].astype('float32')
+            elif df_inference[col].dtype == 'int64':
+                 df_inference[col] = df_inference[col].astype('int32')
+
         model_bundle = get_production_model("latest")
         executor = model_bundle["executor"]
         
@@ -94,6 +190,16 @@ async def predict(transaction_id: int):
         
         prediction = executor.predict(X)
         probability = executor.predict_proba(X)[:, 1]
+        
+        inference_time = time.time() - start_time
+        
+        # Registrar métricas Prometheus
+        record_inference_metrics(
+            duration=inference_time,
+            fraud_prob=float(probability[0]),
+            prediction=int(prediction[0]),
+            model_version=str(model_bundle["version"])
+        )
 
         # TODO: Make async
         _register_inference_log(df_inference, prediction, probability, str(model_bundle["version"]))
@@ -102,11 +208,13 @@ async def predict(transaction_id: int):
             "transaction_id": transaction_id,
             "is_fraud": int(prediction[0]),
             "fraud_probability": round(float(probability[0]), 4),
-            "model_version": model_bundle["version"]
+            "model_version": model_bundle["version"],
+            "inference_time_ms": round(inference_time * 1000, 2)
         }
 
     except Exception as e:
         logger.error(f"❌ Erro na predição: {e}")
+        inference_errors.labels(model_version="unknown", error_type=type(e).__name__).inc()
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/predict")
@@ -139,4 +247,5 @@ async def predict(req: PredictRequest):
 
 if __name__ == "__main__":
     import uvicorn
+    logger.info("Starting ML Serving API")
     uvicorn.run(app, host="0.0.0.0", port=8000)

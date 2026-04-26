@@ -1,0 +1,7 @@
+FROM ghcr.io/mlflow/mlflow:latest
+
+# Instala as dependências necessárias para S3 e bancos de dados
+RUN pip install boto3 botocore pymysql
+
+# Caso use o MLflow com Postgres ou outro banco, adicione aqui
+# RUN pip install psycopg2-binary

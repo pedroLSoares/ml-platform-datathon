@@ -1,0 +1,78 @@
+# Dados brutos (gerenciados por DVC)
+data/raw
+datasets
+
+# Dados processados (podem ser recriados)
+data/processed
+data/feature_store
+data/monitoring
+
+# MLflow e modelos
+mlruns
+.mlflow
+
+# Artefatos e caches
+__pycache__
+*.pyc
+*.pyo
+*.egg-info
+.pytest_cache
+.coverage
+htmlcov
+coverage.xml
+
+# Ambiente local
+.env.local
+.venv
+venv
+
+# DVC
+.dvc/cache
+.dvc/tmp
+
+# IDE
+.vscode
+.idea
+*.swp
+*.swo
+*~
+
+# Docker
+docker-compose.yaml
+Dockerfile
+.docker
+
+# Relatórios e outputs (podem ser recriados)
+reports
+mlruns
+
+# Git
+.git
+.gitignore
+.gitattributes
+
+# Documentação
+docs
+README.md
+TODO.md
+checklist.md
+
+# Testes
+tests
+pytest.ini
+
+# Notebooks (opcionais em produção)
+notebooks
+
+# Uploads temporários
+data/uploads
+data/raw
+
+
+# Logging
+logs
+*.log
+
+# Arquivos de sistema
+.DS_Store
+Thumbs.db

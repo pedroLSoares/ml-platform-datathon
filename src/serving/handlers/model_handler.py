@@ -27,11 +27,10 @@ def run_training_task(req: TrainRequest):
         timestamp = datetime.now().strftime("%Y%m%d_%H%M")
         run_name = f"API_Train__{req.model_type}_{timestamp}_{short_id}"
         run_id = train_and_log(
-            target_col="Class",
+            target_col="isFraud",
             model_name=run_name,
             model_class=model_class,
             model_params=req.params,
-            data_version=req.data_version,
             test_size=req.test_size
         )
 
@@ -44,6 +43,7 @@ def run_training_task(req: TrainRequest):
 
 def get_production_model(model_version: str):
     client = MlflowClient()
+    mlflow.set_tracking_uri("http://mlflow_server:5000")
 
     if model_version == "latest":
         latest_versions = client.get_latest_versions(MODEL_NAME)

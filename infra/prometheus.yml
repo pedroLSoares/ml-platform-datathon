@@ -1,0 +1,26 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []
+
+rule_files: []
+
+scrape_configs:
+  # Scrape da API ML Platform
+  - job_name: 'fraud-detection-api'
+    static_configs:
+      - targets: ['ml-api:8000']
+    metrics_path: '/metrics'
+    scrape_interval: 10s
+    scrape_timeout: 5s
+
+  # Scrape do exporter de drift/predição
+  - job_name: 'metrics-exporter'
+    static_configs:
+      - targets: ['metrics-exporter:8001']
+    scrape_interval: 30s
+    scrape_timeout: 10s

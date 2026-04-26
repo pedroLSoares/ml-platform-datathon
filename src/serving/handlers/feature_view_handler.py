@@ -8,6 +8,7 @@ from feast import (
     Entity,
     Field
 )
+from feast.value_type import ValueType
 
 TYPE_MAP = {
     "float32": Float32,
@@ -34,29 +35,19 @@ def _convert_schema(schema_json: List[FeatureField]) -> List[Field]:
 
 
 
-def handle_register_feature_view(req: FeatureViewRequest):
-    final_source_path = None
-
-    if req.path:
-        final_source_path = req.path
-        logger.info(f"🔗 Usando caminho externo: {final_source_path}")
-
-    # 3. Terceira opção: Query SQL
-    elif req.sql_query:
-        logger.info(f"🔍 Registrando via Query SQL")
-        # fs_manager.create_view_from_source(name, ..., sql_query=sql_query)
-        return {"status": "success", "message": "SQL Views serão processadas pelo conector BigQuery/Snowflake."}
-
-    if not final_source_path and not req.sql_query:
-        raise HTTPException(status_code=400, detail="É necessário fornecer um arquivo, um path ou uma query SQL.")
-    entity = Entity(name=req.entity_name, join_keys=[req.entity_join_key])
+def handle_register_feature_view(req: FeatureViewRequest):   
+    entity = Entity(
+        name="transaction_id",
+        join_keys=["TransactionID"],
+        value_type=ValueType.INT64
+    )
     converted_schema = _convert_schema(req.schema_fields)
 
-    fs_manager.create_view_from_source(
-            name=req.name,
-            entities=[entity],
-            schema=converted_schema,
-            file_path=final_source_path,
-            online=True
-        )
+    fs_manager.register_feature_views(
+        name=req.name,
+        schema=converted_schema,
+        path=req.path,
+        entities=[entity],
+        online=True
+    )
 

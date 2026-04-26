@@ -11,6 +11,5 @@ class FeatureViewRequest(BaseModel):
     name: str
     entity_name: str
     entity_join_key: str
-    path: Optional[str] = None
-    sql_query: Optional[str] = None
+    path: str
     schema_fields: List[FeatureField]

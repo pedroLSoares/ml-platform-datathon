@@ -2,6 +2,7 @@ import logging
 from evidently import Report
 from evidently.presets import DataDriftPreset
 from deltalake import DeltaTable
+from src.monitoring.metrics import record_drift_metrics
 
 
 logger = logging.getLogger(__name__)
@@ -27,8 +28,25 @@ def run_online_drift_check():
 
     drift_share = drift_summary.get('share', 0)
     
+    # Contar features com drift
+    columns = drift_summary.get('columns', {})
+    drifted_features = [
+        column_name
+        for column_name, column_metrics in columns.items()
+        if isinstance(column_metrics, dict) and column_metrics.get('drift_is_detected', False)
+    ]
+    n_drifted = len(drifted_features)
+    n_total = len(features)
+    
+    # Registrar métricas no Prometheus
+    record_drift_metrics(
+        drift_share=drift_share,
+        n_drifted=n_drifted,
+        n_total=n_total
+    )
+    
     if drift_share > 0.3:
-        logger.warning(f"🚨 ALERTA: {drift_share*100:.2f}% das colunas sofreram drift!")
+        logger.warning(f"🚨 ALERTA: {drift_share*100:.2f}% das colunas sofreram drift! ({n_drifted}/{n_total})")
 
 
 if __name__ == "__main__":

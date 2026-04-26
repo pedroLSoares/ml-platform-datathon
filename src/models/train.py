@@ -11,8 +11,10 @@ from sklearn.metrics import (
 from mlflow.models.signature import infer_signature
 import argparse
 import sys
+import time
 from lightgbm import LGBMClassifier
 from src.features.feature_engineering import IEEEFeatureTransformer
+from src.monitoring.metrics import record_training_metrics, training_errors
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -46,7 +48,7 @@ def train_and_log(
     model_name: str,
     model_class,
     model_params: dict,
-    data_path: str = "data/gold/fraud_features",
+    data_path: str = "data/processed/fraud_table",
     test_size: float = 0.2,
     random_state: int = 42,
     version_type: str = "production"
@@ -56,79 +58,170 @@ def train_and_log(
     
     Args:
         version_type: "preview" para teste/validação, "production" para versão definitiva
-    """
-    df, data_version = get_df(data_path)
-    METADATA = ['TransactionID', 'event_timestamp']
     
-    X = df.drop(columns=[target_col] + METADATA)
-    y = df[target_col]
-
-    X_train, X_test, y_train, y_test = train_test_split(
-        X, y, test_size=test_size, random_state=random_state, stratify=y
-    )
-
-    pipeline = Pipeline([
-        ('preprocessor', IEEEFeatureTransformer()),
-        ('classifier', model_class(**model_params))
-    ])
-
-    # Define o nome do modelo registrado baseado no tipo de versão
-    registered_name = f"Fraud-Detection-Pipeline-{version_type.capitalize()}"
-    if version_type == "preview":
-        logger.info("📝 Treinando versão PREVIEW do modelo")
-    else:
-        logger.info("🚀 Treinando versão PRODUCTION do modelo")
-
-    with mlflow.start_run(run_name=model_name) as run:
-        mlflow.set_tags({
-        "model_type": "classification",
-        "framework": "lightgbm",
-        "risk_level": "high",
-        "training_data_version": str(data_version),
-        "version_type": version_type,
-        })
+    Returns:
+        str: Run ID do MLflow
         
-
-        mlflow.log_params(model_params)
-        mlflow.log_param("n_features", X_train.shape[1])
-        mlflow.log_param("test_size", test_size)
-        mlflow.log_param("random_state", random_state)
-
-        # 3. Treinamento
-        logger.info(f"Iniciando treinamento: {model_name}")
-        pipeline.fit(X_train, y_train)
-
-        y_probs = pipeline.predict_proba(X_test)[:, 1]
-        y_pred = (y_probs > 0.5).astype(int)
-
-        metrics = {
-            "auc": roc_auc_score(y_test, y_probs),
-            "auprc": average_precision_score(y_test, y_probs), # Métrica de Ouro
-            "precision": precision_score(y_test, y_pred),
-            "recall": recall_score(y_test, y_pred),
-            "f1": f1_score(y_test, y_pred),
-        }
-        mlflow.log_metrics(metrics)
-
-        # 5. Registro do Modelo com Assinatura (Schema)
-        sample_input = X_test.head(10).copy()
-        print(f"Sample input para inferência:\n{sample_input.head()}")
-        for col in sample_input.select_dtypes(include=['object']).columns:
-            sample_input[col] = sample_input[col].astype(str)
-
-        signature = infer_signature(sample_input, y_pred[:10])
+    Raises:
+        Exception: Propaga erros durante treinamento
+    """
+    registered_name = f"Fraud-Detection-Pipeline"
+    if version_type == "production":
+        registered_name += "-Production"
+    
+    try:
+        # ========== SETUP ==========
+        mlflow.set_tracking_uri("http://mlflow_server:5000")
+        mlflow.set_experiment("fraud-detection-datathon")
         
-        mlflow.sklearn.log_model(
-            sk_model=pipeline,
-            artifact_path="model",
-            signature=signature,
-            registered_model_name=registered_name
-        )
+        # ========== CARREGAMENTO DE DADOS ==========
+        logger.info(f"📥 Carregando dados de: {data_path}")
+        try:
+            df, data_version = get_df(data_path)
+            logger.info(f"✅ Dados carregados! Shape: {df.shape} | Versão: {data_version}")
+        except FileNotFoundError as e:
+            logger.error(f"❌ Arquivo não encontrado: {data_path}")
+            training_errors.labels(model_type=model_class.__name__, error_type="FileNotFoundError").inc()
+            raise
+        except Exception as e:
+            logger.error(f"❌ Erro ao carregar dados: {e}")
+            training_errors.labels(model_type=model_class.__name__, error_type="DataLoadError").inc()
+            raise
 
-        logger.info(f"✅ Treino Finalizado. Run ID: {run.info.run_id}")
-        logger.info(f"Métricas principais: AUC={metrics['auc']:.4f} | AUPRC={metrics['auprc']:.4f}")
+        # ========== PREPARAÇÃO DE DADOS ==========
+        try:
+            logger.info("🔧 Preparando dados...")
+            METADATA = ['TransactionID', 'event_timestamp']
+            
+            if target_col not in df.columns:
+                raise ValueError(f"Coluna alvo '{target_col}' não encontrada no dataset")
+            
+            X = df.drop(columns=[target_col] + METADATA, errors='ignore')
+            y = df[target_col]
+            
+            logger.info(f"   - Features: {X.shape[1]} | Amostras: {X.shape[0]}")
+            logger.info(f"   - Distribuição: {y.value_counts().to_dict()}")
+            
+            X_train, X_test, y_train, y_test = train_test_split(
+                X, y, test_size=test_size, random_state=random_state, stratify=y
+            )
+            logger.info(f"✅ Dados preparados! Train: {X_train.shape[0]} | Test: {X_test.shape[0]}")
+        except Exception as e:
+            logger.error(f"❌ Erro na preparação de dados: {e}")
+            training_errors.labels(model_type=model_class.__name__, error_type="DataPreparationError").inc()
+            raise
 
-        return run.info.run_id
+        # ========== CONSTRUÇÃO DO PIPELINE ==========
+        try:
+            logger.info("🔨 Construindo pipeline...")
+            pipeline = Pipeline([
+                ('preprocessor', IEEEFeatureTransformer()),
+                ('classifier', model_class(**model_params))
+            ])
+            logger.info("✅ Pipeline construído")
+        except Exception as e:
+            logger.error(f"❌ Erro ao construir pipeline: {e}")
+            training_errors.labels(model_type=model_class.__name__, error_type="PipelineConstructionError").inc()
+            raise
+
+        # ========== TREINAMENTO E LOGGING ==========
+        with mlflow.start_run(run_name=model_name) as run:
+            try:
+                logger.info(f"🏷️  Versão: {version_type.upper()}")
+                logger.info(f"🎯 Registrando no MLflow como: {registered_name}")
+                
+                # Tags e parâmetros
+                mlflow.set_tags({
+                    "model_type": "classification",
+                    "framework": "lightgbm",
+                    "risk_level": "high",
+                    "training_data_version": str(data_version),
+                    "version_type": version_type,
+                })
+                mlflow.log_params(model_params)
+                mlflow.log_param("n_features", X_train.shape[1])
+                mlflow.log_param("test_size", test_size)
+                mlflow.log_param("random_state", random_state)
+
+                # ========== TREINAMENTO DO MODELO ==========
+                logger.info(f"🚀 Iniciando treinamento do modelo...")
+                start_time = time.time()
+                
+                pipeline.fit(X_train, y_train)
+                training_time = time.time() - start_time
+                logger.info(f"✅ Treinamento concluído em {training_time:.2f}s")
+
+                # ========== AVALIAÇÃO ==========
+                logger.info("📊 Avaliando modelo...")
+                y_probs = pipeline.predict_proba(X_test)[:, 1]
+                y_pred = (y_probs > 0.5).astype(int)
+
+                metrics = {
+                    "auc": roc_auc_score(y_test, y_probs),
+                    "auprc": average_precision_score(y_test, y_probs),
+                    "precision": precision_score(y_test, y_pred),
+                    "recall": recall_score(y_test, y_pred),
+                    "f1": f1_score(y_test, y_pred),
+                }
+                
+                logger.info(f"   - AUC: {metrics['auc']:.4f}")
+                logger.info(f"   - AUPRC: {metrics['auprc']:.4f}")
+                logger.info(f"   - F1: {metrics['f1']:.4f}")
+                logger.info(f"   - Precision: {metrics['precision']:.4f}")
+                logger.info(f"   - Recall: {metrics['recall']:.4f}")
+                
+                mlflow.log_metrics(metrics)
+
+                # ========== MÉTRICAS PROMETHEUS ==========
+                try:
+                    record_training_metrics({
+                        'duration': training_time,
+                        'f1_score': metrics['f1'],
+                        'precision': metrics['precision'],
+                        'recall': metrics['recall'],
+                        'roc_auc': metrics['auc'],
+                        'n_samples': X_train.shape[0],
+                        'n_features': X_train.shape[1],
+                        'model_type': model_class.__name__,
+                        'version_type': version_type
+                    })
+                except Exception as e:
+                    logger.warning(f"⚠️  Erro ao registrar métricas Prometheus: {e}")
+
+                # ========== REGISTRO DO MODELO ==========
+                logger.info("💾 Registrando modelo...")
+                sample_input = X_test.head(10).copy()
+                for col in sample_input.select_dtypes(include=['object']).columns:
+                    sample_input[col] = sample_input[col].astype(str)
+
+                signature = infer_signature(sample_input, y_pred[:10])
+                
+                mlflow.sklearn.log_model(
+                    sk_model=pipeline,
+                    artifact_path="model",
+                    signature=signature,
+                    registered_model_name=registered_name
+                )
+                logger.info(f"✅ Modelo registrado como: {registered_name}")
+
+                # ========== SUCESSO ==========
+                logger.info(f"🎉 Treinamento concluído com sucesso!")
+                logger.info(f"   - Run ID: {run.info.run_id}")
+                logger.info(f"   - Tempo total: {training_time:.2f}s")
+
+                return run.info.run_id
+
+            except Exception as e:
+                logger.error(f"❌ Erro durante o treinamento: {str(e)}", exc_info=True)
+                mlflow.log_param("error_message", str(e))
+                training_errors.labels(model_type=model_class.__name__, error_type=type(e).__name__).inc()
+                mlflow.end_run(status="FAILED")
+                raise
+
+    except Exception as e:
+        logger.error(f"💥 Falha crítica no processo de treinamento: {str(e)}", exc_info=True)
+        training_errors.labels(model_type=model_class.__name__, error_type=type(e).__name__).inc()
+        raise
     
 
 def run_cli():

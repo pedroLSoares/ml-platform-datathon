@@ -2,11 +2,11 @@ import os
 import logging
 import pandas as pd
 from datetime import datetime, timedelta
-from deltalake.writer import write_deltalake
 from src.features.feature_store import fs_manager
 from src.features.feature_engineering import IEEEFeatureTransformer
 from feast import Entity, Field
 from feast.types import Float32, Int64, String
+from src.data.lake_store import lake_store
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
@@ -15,111 +15,85 @@ def add_event_timestamp(df: pd.DataFrame) -> pd.DataFrame:
     """Prepara o timestamp para o Point-in-Time Join do Feast."""
     base_date = datetime(2026, 1, 1).replace(tzinfo=None)
     df['event_timestamp'] = df['TransactionDT'].apply(lambda x: base_date + timedelta(seconds=x))
-    df['event_timestamp'] = pd.to_datetime(df['event_timestamp']).dt.tz_localize('UTC')
+    df['event_timestamp'] = pd.to_datetime(df['event_timestamp']).dt.tz_localize(None)
     return df
 
-def build_gold_table(raw_transaction_path: str, gold_path: str, limit: int = 50000):
+def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 50000):
     """
-    Fluxo de Composição:
-    1. Lê apenas as transações (RAW).
-    2. Enriquece consultando a 'identity_view' (já registrada no Feast).
-    3. Processa e salva a Tabela Gold e a Master View.
+    Lê o RAW do MinIO, enriquece via Feast e salva a Gold no MinIO.
     """
     try:
-        # 1. LEITURA DO DATASET PRINCIPAL
-        logger.info(f"📖 Lendo transações de: {raw_transaction_path}")
-        df_trans = pd.read_csv(raw_transaction_path, nrows=limit)
+        # 1. LEITURA DO DATASET VIA S3
+        logger.info(f"📖 Lendo transações diretamente do S3: {raw_s3_path}")
+        
+        # O pulo do gato: storage_options permite ao pandas falar com o MinIO
+        df_trans = pd.read_csv(
+            raw_s3_path, 
+            nrows=limit
+        )
+        
         df_trans = add_event_timestamp(df_trans)
 
-        
-
-        # 2. ENRIQUECIMENTO VIA FEATURE STORE (O "Pulo do Gato")
-        # Criamos o Entity DataFrame (a base para o join)
+        # 2. ENRIQUECIMENTO VIA FEATURE STORE
         entity_df = df_trans[["TransactionID", "event_timestamp"]]
         
-        logger.info("🔗 Consultando 'identity_view' para enriquecer transações...")
-        # O Feast busca os dados de identidade que já foram registrados/materializados
-        # Note: 'identity_view' deve ter sido criada anteriormente (via API ou script de carga)
-        enriched_features = fs_manager.store.get_historical_features(
+        logger.info("🔗 Consultando 'identity_view' no MinIO para enriquecimento...")
+        view_name = "identity_view"
+        enriched_features = fs_manager.get_historical_features(
             entity_df=entity_df,
-            features=[
-                "identity_view:id_31", 
-                "identity_view:DeviceInfo",
-                "identity_view:DeviceType"
-            ]
-        ).to_df()
+            view_name=view_name
+        )
 
-        # Merge local para consolidar o dataset
+        enriched_features['event_timestamp'] = pd.to_datetime(enriched_features['event_timestamp']).dt.tz_localize(None)
+        df_trans['event_timestamp'] = pd.to_datetime(df_trans['event_timestamp']).dt.tz_localize(None)
+
         df_final = df_trans.merge(enriched_features, on=["TransactionID", "event_timestamp"], how="left")
 
-        # 3. TRANSFORMAÇÃO PARA FORMATO NUMÉRICO
+        # 3. TRANSFORMAÇÃO
         logger.info("🧪 Aplicando IEEEFeatureTransformer...")
         transformer = IEEEFeatureTransformer()
         df_gold = transformer.fit_transform(df_final)
-       
-        print(f"Sample: {df_gold.head()}")
         df_gold = df_gold.reset_index(drop=True)
 
-        # 4. PERSISTÊNCIA NA CAMADA GOLD (DELTA LAKE)
-        logger.info(f"💾 Salvando Tabela Gold em: {gold_path}")
-        write_deltalake(
-            gold_path, 
-            df_gold, 
-            mode="overwrite", 
-            schema_mode="overwrite"
-        )
-        
-        # Snapshot Parquet para a Master View
-        master_parquet = os.path.abspath("data/processed/fraud_master.parquet")
-        df_gold.to_parquet(master_parquet, index=False)
+        # 4. PERSISTÊNCIA NA CAMADA GOLD (S3/DELTA)
+        logger.info(f"💾 Salvando Tabela Gold (Delta) no MinIO: {gold_path}")
+        lake_store.save(df_gold, gold_path, mode="overwrite", schema_mode="overwrite")
 
-        # 5. REGISTRO DA MASTER VIEW (A "Bala de Prata" para a API)
-        exclude_cols = ["TransactionID", "isFraud", "event_timestamp"]
-        
-        # Mapa para converter strings de tipo em objetos de tipo do Feast
-        TYPE_MAP = {
-            "float32": Float32,
-            "int64": Int64,
-            "string": String
-        }
+        logger.info(f"✅ Sample da Gold:\n{df_gold["event_timestamp"].dtype}")
 
+        # 5. REGISTRO DA MASTER VIEW (Aponte para o S3!)
+        # Em vez de salvar um parquet local, vamos usar o caminho da Gold no S3
+        # que o lake_store acabou de criar.
+        
         dynamic_schema = []
+        exclude_cols = ["TransactionID", "isFraud", "event_timestamp"]
+        TYPE_MAP = {"float32": Float32, "int64": Int64, "string": String}
+
         for col in df_gold.columns:
             if col not in exclude_cols:
                 col_dtype = str(df_gold[col].dtype)
-                
-                # Definimos a string do tipo
-                if "float" in col_dtype:
-                    feast_dtype_str = "float32"
-                elif "int" in col_dtype or "bool" in col_dtype:
-                    feast_dtype_str = "int64"
-                else:
-                    feast_dtype_str = "string"
-                
-                dynamic_schema.append(
-                    Field(name=col, dtype=TYPE_MAP[feast_dtype_str])
-                )
-        logger.info("🚀 Registrando e Materializando Master View...")
-        fs_manager.create_view_from_source(
+                if "float" in col_dtype: f_type = "float32"
+                elif "int" in col_dtype or "bool" in col_dtype: f_type = "int64"
+                else: f_type = "string"
+                dynamic_schema.append(Field(name=col, dtype=TYPE_MAP[f_type]))
+
+        logger.info("🚀 Registrando Master View apontando para o S3...")
+        
+        # Importante: O Feast agora lê o arquivo Gold do S3
+
+        master_parquet = "data/gold/fraud_master.parquet"
+        df_gold.to_parquet(master_parquet, index=False)
+        fs_manager.register_feature_views(
             name="fraud_master_view",
             entities=[Entity(name="TransactionID", join_keys=["TransactionID"])],
             schema=dynamic_schema,
-            file_path=master_parquet,
+            path=master_parquet,
             online=True
         )
 
-        # Sincroniza com o banco Online (SQLite/Redis)
         fs_manager.materialize()
-        
-        logger.info("✅ Dataset 'Gold' pronto e Master View online!")
+        logger.info("✅ Pipeline completo: RAW (S3) -> GOLD (S3) -> MASTER VIEW (ONLINE)")
 
     except Exception as e:
         logger.error(f"❌ Erro na composição do dataset: {e}")
         raise
-
-if __name__ == "__main__":
-    # Caminhos baseados na sua estrutura DVC
-    TRANSACTIONS_RAW = "data/raw/train_transaction.csv"
-    GOLD_TABLE = "data/processed/fraud_table"
-    
-    build_gold_table(TRANSACTIONS_RAW, GOLD_TABLE)

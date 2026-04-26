@@ -2,41 +2,37 @@ import logging
 import os
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import List, Dict, Any, Optional
-
+from typing import List, Dict, Any
 import pandas as pd
+
 from feast import (
-    Entity,
-    FeatureStore,
-    FeatureView,
-    Field,
-    FileSource,
-    RepoConfig,
+    Entity, FeatureStore, FeatureView, Field, FileSource, RepoConfig
 )
-from feast.data_source import DataSource
-from feast.types import Float32, Int64, String, Bool
 
 logger = logging.getLogger(__name__)
+
+S3_ENDPOINT = os.getenv("AWS_ENDPOINT_URL", "http://minio:9000")
+BUCKET_NAME = "fraud-lake"
 PROJECT_ROOT = Path(os.getcwd())
 FS_ROOT = PROJECT_ROOT / "data" / "feature_store"
-OFFLINE_PATH = PROJECT_ROOT / "data" / "processed" / "fraud_table.parquet"
-
 
 
 class FraudFeatureStore:
     def __init__(self):
-        """Inicializa a interface do Feast com caminhos absolutos para evitar erros de NoneType."""
         FS_ROOT.mkdir(parents=True, exist_ok=True)
         
-        self.repo_config = RepoConfig(
+        repo_config = RepoConfig(
             project="fraud_detection_platform",
             provider="local",
             registry=str(FS_ROOT / "registry.db"),
+            offline_store={"type": "file"},
             online_store={"type": "sqlite", "path": str(FS_ROOT / "online_store.db")},
-            repo=PROJECT_ROOT,
+            repo_path=str(PROJECT_ROOT),
             entity_key_serialization_version=2
+            
         )
-        self.store = FeatureStore(config=self.repo_config)
+        self.store = FeatureStore(config=repo_config)
+
 
     def _ensure_parquet(self, file_path: str) -> str:
         """
@@ -45,15 +41,15 @@ class FraudFeatureStore:
         """
         path = Path(file_path)
         
+        if not path.exists():
+                logger.error(f"🚨 Arquivo não achado no disco: {path.absolute()}")
+                raise FileNotFoundError(f"Caminho real {path.absolute()} está vazio!")
         if path.suffix.lower() == '.csv':
             parquet_path = path.with_suffix('.parquet')
             logger.info(f"🔄 Convertendo CSV para Parquet: {path.name} -> {parquet_path.name}")
             
-            # Lemos o CSV e salvamos como Parquet
-            # Nota: Isso garante que o Feast consiga ler com alta performance
             df = pd.read_csv(file_path)
             
-            # Adicionamos o timestamp se ele não existir (segurança para o Feast)
             if 'event_timestamp' not in df.columns:
                 df['event_timestamp'] = pd.to_datetime('2026-01-01').tz_localize('UTC')
             else:
@@ -65,79 +61,68 @@ class FraudFeatureStore:
             return str(parquet_path.absolute())
         
         return str(path.absolute())
-    
-
 
     def create_view_from_source(
         self, 
         name: str, 
         entities: List[Entity], 
         schema: List[Field], 
-        file_path: Optional[str] = None,
-        sql_query: Optional[str] = None,
+        file_path: str,
         online: bool = True
     ):
-        """
-        Cria uma Feature View a partir de um arquivo Parquet ou futuramente uma Query SQL.
-        """
-        if file_path:
-            final_path = self._ensure_parquet(file_path)
-            source = FileSource(path=final_path, timestamp_field="event_timestamp")
-        elif sql_query:
-            raise NotImplementedError("Integração SQL ainda não implementada.")
+        """Cria uma Feature View lendo diretamente do MinIO."""
+        self.register_feature_views(schema, "train_identity.parquet", entities, online)
+
+    def register_feature_views(self, name, schema, path, entities,  online: bool = True):
+        """Registra Feature Views sem validação automática"""
         
-        self.create_feature_view(
-            name=name,
-            entities=entities,
-            schema=schema,
-            source=source,
-            online=online
-        )
-    
-    def create_feature_view(self, name: str, entities: List[Entity], schema: List[Field], ttl_days: int = 365, source: DataSource = None, online: bool = True):
-        self.store.apply(entities)
+        try:
+            final_path = self._ensure_parquet(path)
+            
+            logger.info(f"\n📂 Fonte de dados: {final_path}")
 
-        fv = FeatureView(
-            name=name,
-            entities=entities,
-            ttl=timedelta(days=ttl_days),
-            schema=schema,
-            online=online,
-            source=source,
-            tags={"team": "fraud-prevention", "criticality": "high"}
-        )
-        self.store.apply([fv])
+            source = FileSource(
+                path=final_path,
+                timestamp_field="event_timestamp",
+            )
+            
+            
+            identity_fv = FeatureView(
+                name=name,
+                entities=entities,
+                ttl=timedelta(days=365),
+                schema=schema,
+                source=source,
+                online=online,
+                tags={"environment": "production", "source": "minio"}
+            )
+            
+            logger.info(f"\n🚀 Aplicando Feature Views...")
+            self.store.apply(entities + [identity_fv])
+            logger.info(f"   ✅ Feature Views registradas com sucesso!")
 
-    def get_historical_features(self, entity_df: pd.DataFrame) -> pd.DataFrame:
-        """
-        Recupera features para TREINAMENTO.
-        O entity_df deve conter [TransactionID, event_timestamp].
-        """
-        return self.store.get_historical_features(
-            entity_df=entity_df,
-            features=[
-                "fraud_main_view:TransactionAmt",
-                "fraud_main_view:dist1",
-                "fraud_main_view:id_31_encoded",
-            ]
-        ).to_df()
+            logger.info(f"\n📋 Feature Views registradas:")
+            fvs = self.store.list_feature_views()
+            for fv in fvs:
+                logger.info(f"   - {fv.name} ({len(fv.schema)} fields)")
+            
+            logger.info(f"\n✅ TUDO REGISTRADO COM SUCESSO!")
+            logger.info("=" * 70)
+            
+            return True
+            
+        except Exception as e:
+            logger.error(f"❌ Erro: {e}", exc_info=True)
+            raise e
+
 
     def get_online_features(self, view_name: str, transaction_id: int) -> Dict[str, Any]:
-        """
-        Recupera TODAS as features de uma View dinamicamente.
-        Não precisa de hardcoding de nomes de colunas.
-        """
+        """Busca features no SQLite/Redis de forma dinâmica."""
         try:
-            # 1. Introspecção: Busca a definição da View no Registry
-            # Isso garante que sempre buscaremos o que está registrado atualmente
+            # TODO: Validar se o transaction_id existe
             view = self.store.get_feature_view(view_name)
-
-            
-            # 2. Monta a lista de features no formato "view_name:feature_name"
             feature_refs = [f"{view_name}:{f.name}" for f in view.features]
             
-            # 3. Busca no Online Store (SQLite/Redis)
-            # Passamos a entidade como o "Join Key" definido na view
             entity_rows = [{"TransactionID": transaction_id}]
             
             response = self.store.get_online_features(
@@ -145,24 +130,51 @@ class FraudFeatureStore:
                 entity_rows=entity_rows
             ).to_dict()
 
-            # 4. "Flattening": O Feast retorna {"col": [val]}, 
-            # transformamos em {"col": val} para facilitar o consumo da API
+
+            logger.info(f"🔍 Features online para TransactionID={transaction_id}: {response}")
             flat_response = {k: v[0] for k, v in response.items()}
-            
-            # Removemos a chave do timestamp que o Feast adiciona automaticamente se não quisermos
             flat_response.pop('event_timestamp', None)
+
+
 
             return flat_response
 
         except Exception as e:
-            logger.error(f"❌ Erro ao buscar features online para {view_name}: {e}")
+            logger.exception(f"❌ Erro ao buscar features online para {view_name}: {e}")
             raise
+        
+    def get_historical_features(self, entity_df: pd.DataFrame, view_name: str) -> pd.DataFrame:
+        """
+        Recupera features para TREINAMENTO com Point-in-Time Join.
+        
+        Args:
+            entity_df: DataFrame contendo as chaves (TransactionID) e 
+                       o timestamp da ocorrência (event_timestamp).
+            view_name: Nome da Feature View de onde buscar os dados.
+        """
+        try:
+            view = self.store.get_feature_view(view_name)
+            feature_refs = [f"{view_name}:{f.name}" for f in view.features]
+            
+            logger.info(f"📊 Buscando {len(feature_refs)} features históricas para treinamento...")
 
-    def materialize(self):
-        """Sincroniza o Online Store com os dados mais recentes do Offline."""
-        print(f"🚀 Iniciando materialização incremental até {datetime.now()}...")
-        self.store.materialize_incremental(end_date=datetime.now())
-        print("✅ Online Store atualizado.")
+            job = self.store.get_historical_features(
+                entity_df=entity_df,
+                features=feature_refs
+            )
 
-# Singleton para uso no projeto
+            
+            return job.to_df()
+
+        except Exception as e:
+            logger.error(f"❌ Erro ao recuperar features históricas: {e}")
+            raise
+    
+    def materialize(self, days: int = 30):
+        """Sincroniza o Online Store."""
+        start_date = datetime.now() - timedelta(days=days)
+        end_date = datetime.now()
+        logger.info(f"🚀 Materializando de {start_date} até {end_date}")
+        self.store.materialize(start_date, end_date)
+
 fs_manager = FraudFeatureStore()
