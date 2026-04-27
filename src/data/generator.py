@@ -50,8 +50,16 @@ def generate_synthetic_data(n_samples=5000, fraud_ratio=0.03):
         df[f'M{i}'] = np.random.choice(['T', 'F', None], n_samples)
 
     # Adicionando colunas que costumam vir nulas (para testar o MLflow Signature)
-    df['id_23'] = None 
+    df['id_23'] = None
+    df['id_23'] = df['id_23'].astype(str)
     df['id_27'] = np.random.choice(['Found', 'NotFound', None], n_samples)
+    df['id_27'] = df['id_27'].astype(str)
+
+    # Embaralhar
+    text_cols = ['id_31', 'DeviceInfo', 'R_emaildomain', 'id_23', 'id_27'] + [f'M{i}' for i in range(1, 10)]
+    for col in text_cols:
+        df[col] = df[col].astype(str).replace('None', np.nan) 
+        # O replace garante que o Delta veja como string, mas o Feast entenda como nulo se precisar
 
     # Embaralhar
     return df.sample(frac=1).reset_index(drop=True)
@@ -75,6 +83,7 @@ if __name__ == "__main__":
     lakeStore = LakeStore(
         storage_path=""
     )
+    print(f"💾 Sample {df.head()}.")
     lakeStore.save(df, output_delta, mode="overwrite")
     
     print(f"✅ Dados prontos para o Pipeline!")

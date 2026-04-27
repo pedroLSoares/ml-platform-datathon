@@ -37,7 +37,7 @@ class LakeStore:
             schema_mode: Estratégia para compatibilidade de schema.
         """
         try:
-            target_path = f"{self.storage_path}/{path}"
+            target_path = path
             write_kwargs = {
                 "mode": mode,
                 "schema_mode": schema_mode,
@@ -45,6 +45,7 @@ class LakeStore:
             # Para caminhos locais não passamos storage_options.
             if target_path.startswith("s3://") and self.storage_options:
                 write_kwargs["storage_options"] = self.storage_options
+                target_path = f"{self.storage_path}/{path}"
 
             write_deltalake(
                 target_path,
