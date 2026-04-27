@@ -26,10 +26,12 @@ def test_save_calls_write_deltalake_with_expected_arguments(mock_write):
 
     mock_write.assert_called_once()
     args, kwargs = mock_write.call_args
-    assert args[0] == "s3://fraud-lake/gold/table"
+    # Com path relativo, o LakeStore escreve no caminho informado.
+    assert args[0] == "gold/table"
     assert kwargs["mode"] == "overwrite"
     assert kwargs["schema_mode"] == "merge"
-    assert "storage_options" in kwargs
+    # storage_options só é enviado quando target_path já é s3://...
+    assert "storage_options" not in kwargs
 
 
 @patch("src.data.lake_store.write_deltalake")
