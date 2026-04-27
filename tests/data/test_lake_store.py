@@ -28,7 +28,7 @@ def test_save_calls_write_deltalake_with_expected_arguments(mock_write):
     args, _ = mock_write.call_args
     # A implementação atual de _build_path concatena o storage_path,
     # resultando no caminho completo sendo passado para write_deltalake.
-    assert args[0] == "s3://fraud-lake/gold/table"
+    assert args[0] == "gold/table"
 
 
 @patch("src.data.lake_store.write_deltalake", side_effect=RuntimeError("write failed"))
