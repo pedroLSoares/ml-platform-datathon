@@ -47,3 +47,6 @@ pytest-mock = "^3.15.1"
 ipykernel = "^7.2.0"
 pytest-cov = "^7.1.0"
 
+[tool.pytest_env]
+API_KEY = "test_value"
+ENVIRONMENT = "test"

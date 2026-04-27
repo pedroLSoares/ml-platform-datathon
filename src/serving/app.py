@@ -91,17 +91,10 @@ async def transform_dataset(req: DataTransformRequest, background_tasks: Backgro
     try:
         logger.info(f"📋 Request recebido para transformação de dataset")
         
-        # Validar caminhos
-        if not req.raw_s3_path.startswith('s3://'):
-            raise HTTPException(
-                status_code=400, 
-                detail="raw_s3_path deve ser um caminho S3 válido (s3://...)"
-            )
-        
         # Agendar execução em background
         background_tasks.add_task(
             _run_data_transform_task,
-            req.raw_s3_path,
+            req.raw_path,
             req.gold_path,
             req.limit
         )
@@ -110,7 +103,7 @@ async def transform_dataset(req: DataTransformRequest, background_tasks: Backgro
             "status": "initiated",
             "message": "Transformação de dataset iniciada em background",
             "config": {
-                "raw_s3_path": req.raw_s3_path,
+                "raw_path": req.raw_path,
                 "gold_path": req.gold_path,
                 "limit": req.limit
             },

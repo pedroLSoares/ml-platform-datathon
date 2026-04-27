@@ -21,7 +21,7 @@ class TestTrainAndLog:
     """Testes abrangentes para a função train_and_log."""
 
     @patch('src.models.train.mlflow')
-    @patch('src.models.train.get_df')
+    @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch
     def test_train_and_log_basic_functionality(self, mock_get_df, mock_mlflow):
         """Testa a funcionalidade básica da função train_and_log."""
         # Mock dos dados
@@ -55,7 +55,7 @@ class TestTrainAndLog:
         mock_mlflow.start_run.assert_called_once_with(run_name="test_model")
 
     @patch('src.models.train.mlflow')
-    @patch('src.models.train.get_df')
+    @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch
     def test_train_and_log_parameter_logging(self, mock_get_df, mock_mlflow):
         """Testa se os parâmetros são logados corretamente."""
         # Mock dos dados
@@ -96,7 +96,7 @@ class TestTrainAndLog:
         mock_mlflow.log_param.assert_has_calls(expected_calls, any_order=True)
 
     @patch('src.models.train.mlflow')
-    @patch('src.models.train.get_df')
+    @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch
     def test_train_and_log_tags(self, mock_get_df, mock_mlflow):
         """Testa se as tags são setadas corretamente."""
         # Mock dos dados
@@ -140,7 +140,7 @@ class TestTrainAndLog:
         })
 
     @patch('src.models.train.mlflow')
-    @patch('src.models.train.get_df')
+    @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch
     def test_train_and_log_metrics_calculation(self, mock_get_df, mock_mlflow):
         """Testa se as métricas são calculadas e logadas corretamente."""
         # Mock dos dados
@@ -176,9 +176,9 @@ class TestTrainAndLog:
         for metric in expected_metrics:
             assert metric in metrics_call
             assert isinstance(metrics_call[metric], (int, float))
-
+    
     @patch('src.models.train.mlflow')
-    @patch('src.models.train.get_df')
+    @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch
     def test_train_and_log_model_logging(self, mock_get_df, mock_mlflow):
         """Testa se o modelo é logado corretamente."""
         # Mock dos dados
@@ -211,7 +211,7 @@ class TestTrainAndLog:
         assert isinstance(logged_model, Pipeline)
 
     @patch('src.models.train.mlflow')
-    @patch('src.models.train.get_df')
+    @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch
     def test_train_and_log_different_models(self, mock_get_df, mock_mlflow):
         """Testa com diferentes tipos de modelo."""
         # Mock dos dados

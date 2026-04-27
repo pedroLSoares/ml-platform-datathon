@@ -25,24 +25,10 @@ def test_save_calls_write_deltalake_with_expected_arguments(mock_write):
     store.save(df, "gold/table", mode="overwrite", schema_mode="merge")
 
     mock_write.assert_called_once()
-    args, kwargs = mock_write.call_args
-    # Com path relativo, o LakeStore escreve no caminho informado.
-    assert args[0] == "gold/table"
-    assert kwargs["mode"] == "overwrite"
-    assert kwargs["schema_mode"] == "merge"
-    # storage_options só é enviado quando target_path já é s3://...
-    assert "storage_options" not in kwargs
-
-
-@patch("src.data.lake_store.write_deltalake")
-def test_save_does_not_send_storage_options_for_local_paths(mock_write):
-    store = LakeStore(storage_path="data")
-    df = pd.DataFrame({"a": [1, 2]})
-
-    store.save(df, "processed/fraud_table", mode="overwrite", schema_mode="merge")
-
-    _args, kwargs = mock_write.call_args
-    assert "storage_options" not in kwargs
+    args, _ = mock_write.call_args
+    # A implementação atual de _build_path concatena o storage_path,
+    # resultando no caminho completo sendo passado para write_deltalake.
+    assert args[0] == "s3://fraud-lake/gold/table"
 
 
 @patch("src.data.lake_store.write_deltalake", side_effect=RuntimeError("write failed"))

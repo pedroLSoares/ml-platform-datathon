@@ -157,7 +157,6 @@ class FraudFeatureStore:
             ).to_dict()
 
 
-            logger.info(f"🔍 Features online para TransactionID={transaction_id}: {response}")
             flat_response = {k: v[0] for k, v in response.items()}
             flat_response.pop('event_timestamp', None)
 

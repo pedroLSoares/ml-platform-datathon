@@ -1,6 +1,7 @@
 from unittest.mock import MagicMock, patch
 
 import numpy as np
+import os
 import pandas as pd
 from fastapi.testclient import TestClient
 
@@ -17,14 +18,6 @@ def test_sync_dataset_endpoint(mock_sync):
     assert response.json() == {"status": "ok"}
     mock_sync.assert_called_once()
 
-
-def test_transform_dataset_rejects_non_s3_path():
-    response = client.post(
-        "/transform-dataset",
-        json={"raw_s3_path": "/tmp/local.csv", "gold_path": "gold/fraud_table", "limit": 10},
-    )
-    assert response.status_code == 400
-    assert "s3://" in response.json()["detail"]
 
 
 @patch("src.serving.app._run_data_transform_task", return_value=None)

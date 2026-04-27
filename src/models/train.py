@@ -9,46 +9,15 @@ from sklearn.metrics import (
     roc_auc_score, average_precision_score
 )
 from mlflow.models.signature import infer_signature
-import argparse
-import sys
 import time
 from lightgbm import LGBMClassifier
 from src.features.feature_engineering import IEEEFeatureTransformer
 from src.monitoring.metrics import record_training_metrics, training_errors
+from src.data.lake_store import lake_store
 
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 logger = logging.getLogger(__name__)
 
-
-
-def get_df(data_path: str = "data/processed/fraud_table"):
-    """Carrega dataset de treino a partir de uma Delta Table.
-
-    Args:
-        data_path: Caminho da tabela na camada processed.
-
-    Returns:
-        tuple[pd.DataFrame, int]: Dados em memória e versão da tabela Delta.
-    """
-    # env = os.environ.get("ENVIRONMENT", "production").lower()
-    
-    # if env == "dev":
-    #     logger.info("🔧 Modo DEV detectado - usando dados sintéticos")
-    #     from src.data.generator import generate_fraud_data
-    #     df = generate_fraud_data(n_samples=5000)
-    #     return df, 0  # versão 0 para dados sintéticos
-    
-    try:
-        logger.info(f"Lendo dados para treino de: {data_path}")
-        
-        dt = DeltaTable(data_path)
-        version = dt.version()
-
-
-        return dt.to_pandas(), version
-    except Exception as e:
-        logger.error(f"Erro ao ler tabela processed: {e}")
-        raise
 
 def train_and_log(
     target_col: str,
@@ -84,7 +53,7 @@ def train_and_log(
         # ========== CARREGAMENTO DE DADOS ==========
         logger.info(f"📥 Carregando dados de: {data_path}")
         try:
-            df, data_version = get_df(data_path)
+            df, data_version = lake_store.get_df(data_path)
             logger.info(f"✅ Dados carregados! Shape: {df.shape} | Versão: {data_version}")
         except FileNotFoundError as e:
             logger.error(f"❌ Arquivo não encontrado: {data_path}")
@@ -230,54 +199,3 @@ def train_and_log(
         training_errors.labels(model_type=model_class.__name__, error_type=type(e).__name__).inc()
         raise
     
-
-def run_cli():
-    """
-    Interface de linha de comando para o treinamento do modelo.
-    Permite configurar parâmetros essenciais sem alterar o código.
-    """
-    parser = argparse.ArgumentParser(description="Pipeline de Treinamento - IEEE-CIS Fraud Detection")
-
-    parser.add_argument("--data-path", type=str, default="data/processed/fraud_table", 
-                        help="Caminho para a Delta Table processada")
-    parser.add_argument("--model-name", type=str, default="lgbm_fraud_detection", 
-                        help="Nome do experimento no MLflow")
-    parser.add_argument("--version-type", type=str, default="production", choices=["preview", "production"],
-                        help="Tipo de versão: 'preview' para teste, 'production' para versão definitiva")
-    
-    parser.add_argument("--learning-rate", type=float, default=0.05, help="Taxa de aprendizado")
-    parser.add_argument("--random-state", type=int, default=42, help="Semente de aleatoriedade")
-
-    args = parser.parse_args()
-
-    lgbm_params = {
-        "objective": "binary",
-        "metric": "auc",
-        "learning_rate": args.learning_rate,
-        "scale_pos_weight": 36,  # Ajuste para desbalanceamento (2.65%)
-        "verbose": -1,
-        "random_state": args.random_state
-    }
-
-    try:
-        logger.info("🚀 Iniciando processo via CLI...")
-        
-        run_id = train_and_log(
-            target_col="isFraud",
-            model_name=args.model_name,
-            model_class=LGBMClassifier,
-            model_params=lgbm_params,
-            data_path=args.data_path,
-            random_state=args.random_state,
-            version_type=args.version_type
-        )
-        
-        logger.info(f"✨ Treinamento concluído com sucesso! Run ID: {run_id}")
-        
-    except Exception as e:
-        logger.error(f"💥 Falha crítica na execução: {e}")
-        e.with_traceback()
-        sys.exit(1)
-
-if __name__ == "__main__":
-    run_cli()

@@ -3,7 +3,7 @@ from pydantic import BaseModel, Field
 
 class DataTransformRequest(BaseModel):
     """Request para acionar transformação de dataset"""
-    raw_s3_path: str = Field(
+    raw_path: str = Field(
         default="s3://fraud-lake/raw/train_transaction.csv",
         description="Caminho S3 do arquivo RAW"
     )
@@ -21,7 +21,7 @@ class DataTransformRequest(BaseModel):
     class Config:
         json_schema_extra = {
             "example": {
-                "raw_s3_path": "s3://fraud-lake/raw/train_transaction.csv",
+                "raw_path": "s3://fraud-lake/raw/train_transaction.csv",
                 "gold_path": "gold/fraud_table",
                 "limit": 50000
             }
