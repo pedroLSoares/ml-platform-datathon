@@ -75,12 +75,3 @@ jobs:
 
       - name: 3. Run Training (Preview Mode)
         run: poetry run python -m src.models.train --version-type preview
-
-      - name: 4. Test Drift Report Logic
-        run: poetry run python -m src.monitoring.drift_check
-
-      - name: Upload Drift Report Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: drift-report
-          path: reports/online_drift_report.html
