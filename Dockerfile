@@ -6,7 +6,12 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y \
     build-essential \
     curl \
+    default-jre-headless \
     && rm -rf /var/lib/apt/lists/*
+
+
+ENV JAVA_HOME=/usr/lib/jvm/default-java
+ENV PATH="${JAVA_HOME}/bin:${PATH}"
 
 # Copiar arquivos de dependências
 COPY pyproject.toml poetry.lock* ./

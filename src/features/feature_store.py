@@ -1,13 +1,22 @@
 import logging
 import os
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Dict, Any
+from urllib.parse import quote_plus
 import pandas as pd
+from sqlalchemy import create_engine
 
 from feast import (
-    Entity, FeatureStore, FeatureView, Field, FileSource, RepoConfig
+    Entity, FeatureStore, FeatureView, Field, RepoConfig
 )
+try:
+    from feast.infra.offline_stores.contrib.postgres_offline_store.postgres_source import (
+        PostgreSQLSource,
+    )
+except ImportError:
+    from feast import PostgreSQLSource  # type: ignore[attr-defined]
 
 logger = logging.getLogger(__name__)
 
@@ -15,18 +24,36 @@ S3_ENDPOINT = os.getenv("AWS_ENDPOINT_URL", "http://minio:9000")
 BUCKET_NAME = "fraud-lake"
 PROJECT_ROOT = Path(os.getcwd())
 FS_ROOT = PROJECT_ROOT / "data" / "feature_store"
+S3_ACCESS_KEY = os.getenv("AWS_ACCESS_KEY_ID", "admin")
+S3_SECRET_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "password123")
+REGISTRY_PATH = "s3://fraud-lake/feature_store/registry.db"
+POSTGRES_HOST = os.getenv("POSTGRES_HOST", "feast-postgres")
+POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
+POSTGRES_DB = os.getenv("POSTGRES_DB", "feast")
+POSTGRES_USER = os.getenv("POSTGRES_USER", "feast")
+POSTGRES_PASSWORD = os.getenv("POSTGRES_PASSWORD", "feast")
+POSTGRES_SCHEMA = os.getenv("POSTGRES_SCHEMA", "public")
 
 
 class FraudFeatureStore:
     def __init__(self):
         """Inicializa o repositório Feast local com registry e online store SQLite."""
         FS_ROOT.mkdir(parents=True, exist_ok=True)
-        
+
         repo_config = RepoConfig(
             project="fraud_detection_platform",
             provider="local",
-            registry=str(FS_ROOT / "registry.db"),
-            offline_store={"type": "file"},
+            registry=REGISTRY_PATH,
+            offline_store={
+                "type": "postgres",
+                "host": POSTGRES_HOST,
+                "port": POSTGRES_PORT,
+                "database": POSTGRES_DB,
+                "db_schema": POSTGRES_SCHEMA,
+                "user": POSTGRES_USER,
+                "password": POSTGRES_PASSWORD,
+                "sslmode": "disable"
+            },
             online_store={"type": "sqlite", "path": str(FS_ROOT / "online_store.db")},
             repo_path=str(PROJECT_ROOT),
             entity_key_serialization_version=2
@@ -34,12 +61,23 @@ class FraudFeatureStore:
         )
         self.store = FeatureStore(config=repo_config)
 
+    @staticmethod
+    def _postgres_sqlalchemy_url() -> str:
+        user = quote_plus(POSTGRES_USER)
+        password = quote_plus(POSTGRES_PASSWORD)
+        return (
+            f"postgresql+psycopg2://{user}:{password}"
+            f"@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DB}"
+        )
+
 
     def _ensure_parquet(self, file_path: str) -> str:
         """
         Verifica se o arquivo é CSV e converte para Parquet se necessário.
         Retorna o caminho do arquivo Parquet.
         """
+        if file_path.lower().startswith("s3://"):
+            return file_path
         path = Path(file_path)
         
         if not path.exists():
@@ -63,6 +101,55 @@ class FraudFeatureStore:
         
         return str(path.absolute())
 
+    def _pandas_storage_options(self) -> Dict[str, str]:
+        """Opcoes de autenticacao para pandas acessar S3/MinIO."""
+        storage_options = {
+            "key": S3_ACCESS_KEY,
+            "secret": S3_SECRET_KEY,
+            "client_kwargs": {"endpoint_url": S3_ENDPOINT},
+        }
+        return storage_options
+
+    @staticmethod
+    def _normalize_table_name(name: str) -> str:
+        return re.sub(r"[^a-zA-Z0-9_]", "_", name).lower()
+
+    def _load_source_to_postgres(self, source_path: str, feature_view_name: str) -> str:
+        """Carrega uma fonte CSV/Parquet (local/S3) para tabela temporaria no Postgres."""
+        try:
+            read_kwargs: Dict[str, Any] = {}
+            if source_path.startswith("s3://"):
+                read_kwargs["storage_options"] = self._pandas_storage_options()
+
+            if source_path.lower().endswith(".csv"):
+                df = pd.read_csv(source_path, **read_kwargs)
+            else:
+                df = pd.read_parquet(source_path, **read_kwargs)
+
+            if "event_timestamp" not in df.columns:
+                raise ValueError("A fonte precisa conter a coluna 'event_timestamp' para o Feast.")
+
+            df["event_timestamp"] = pd.to_datetime(df["event_timestamp"], utc=True).dt.tz_localize(None)
+            table_name = f"fv_{self._normalize_table_name(feature_view_name)}"
+            logger.info("💾 Carregando %s linhas em Postgres (%s)...", len(df), table_name)
+            engine = create_engine(self._postgres_sqlalchemy_url())
+            try:
+                df.to_sql(
+                    table_name,
+                    engine,
+                    schema=POSTGRES_SCHEMA,
+                    if_exists="replace",
+                    index=False,
+                    method="multi",
+                    chunksize=10000,
+                )
+            finally:
+                engine.dispose()
+            return table_name
+        except Exception as e:
+            logger.error("❌ Falha ao carregar fonte no Postgres: %s", e, exc_info=True)
+            raise
+
     def create_view_from_source(
         self, 
         name: str, 
@@ -78,7 +165,7 @@ class FraudFeatureStore:
             `file_path` deve apontar para um CSV/Parquet acessível localmente
             no runtime do serviço.
         """
-        self.register_feature_views(schema, "train_identity.parquet", entities, online)
+        self.register_feature_views(name, schema, file_path, entities, online)
 
     def register_feature_views(self, name, schema, path, entities,  online: bool = True):
         """Registra entities e uma FeatureView no Feast.
@@ -96,11 +183,12 @@ class FraudFeatureStore:
         
         try:
             final_path = self._ensure_parquet(path)
+            table_name = self._load_source_to_postgres(final_path, name)
             
-            logger.info(f"\n📂 Fonte de dados: {final_path}")
-
-            source = FileSource(
-                path=final_path,
+            logger.info(f"\n📂 Fonte carregada em Postgres: {POSTGRES_SCHEMA}.{table_name}")
+            source = PostgreSQLSource(
+                name=f"{name}_source",
+                query=f"SELECT * FROM {POSTGRES_SCHEMA}.{table_name}",
                 timestamp_field="event_timestamp",
             )
             
