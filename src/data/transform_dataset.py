@@ -20,9 +20,9 @@ def add_event_timestamp(df: pd.DataFrame) -> pd.DataFrame:
     Returns:
         pd.DataFrame: Mesmo dataframe com coluna `event_timestamp` normalizada.
     """
-    base_date = datetime(2026, 1, 1).replace(tzinfo=None)
+    base_date = datetime(2026, 1, 1, tzinfo=None)
     df['event_timestamp'] = df['TransactionDT'].apply(lambda x: base_date + timedelta(seconds=x))
-    df['event_timestamp'] = pd.to_datetime(df['event_timestamp']).dt.tz_localize(None)
+    df['event_timestamp'] = pd.to_datetime(df['event_timestamp']).dt.tz_localize('UTC')
     return df
 
 def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 50000):
@@ -63,8 +63,8 @@ def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 50000):
             view_name=view_name
         )
 
-        enriched_features['event_timestamp'] = pd.to_datetime(enriched_features['event_timestamp']).dt.tz_localize(None)
-        df_trans['event_timestamp'] = pd.to_datetime(df_trans['event_timestamp']).dt.tz_localize(None)
+        enriched_features['event_timestamp'] = pd.to_datetime(enriched_features['event_timestamp'], utc=True)
+        df_trans['event_timestamp'] = pd.to_datetime(df_trans['event_timestamp'], utc=True)
 
         df_final = df_trans.merge(enriched_features, on=["TransactionID", "event_timestamp"], how="left")
 

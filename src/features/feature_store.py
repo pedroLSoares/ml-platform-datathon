@@ -1,6 +1,7 @@
 import logging
 import os
 import re
+import sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import List, Dict, Any
@@ -11,6 +12,26 @@ from sqlalchemy import create_engine
 from feast import (
     Entity, FeatureStore, FeatureView, Field, RepoConfig
 )
+
+
+def _patch_sqlite_timestamp_converters() -> None:
+    """Garante compatibilidade com o conversor de timestamp do IPython.
+
+    O IPython (instalado como dependência transitiva) registra um conversor
+    'timestamp' no sqlite3 que usa fromisoformat, sobrescrevendo o conversor
+    do Feast (fromtimestamp). Para resolver:
+    - Adapter: datetime → ISO string (em vez de epoch int)
+    - Converter: aceita tanto ISO string quanto epoch int (dados legados)
+    """
+    sqlite3.register_adapter(datetime, lambda v: v.replace(tzinfo=None).isoformat())
+    sqlite3.register_converter(
+        "timestamp",
+        lambda val: (
+            datetime.fromtimestamp(int(val))
+            if val.isdigit()
+            else datetime.fromisoformat(val.decode())
+        ),
+    )
 try:
     from feast.infra.offline_stores.contrib.postgres_offline_store.postgres_source import (
         PostgreSQLSource,
@@ -129,7 +150,7 @@ class FraudFeatureStore:
             if "event_timestamp" not in df.columns:
                 raise ValueError("A fonte precisa conter a coluna 'event_timestamp' para o Feast.")
 
-            df["event_timestamp"] = pd.to_datetime(df["event_timestamp"], utc=True).dt.tz_localize(None)
+            df["event_timestamp"] = pd.to_datetime(df["event_timestamp"], utc=True)
             table_name = f"fv_{self._normalize_table_name(feature_view_name)}"
             logger.info("💾 Carregando %s linhas em Postgres (%s)...", len(df), table_name)
             engine = create_engine(self._postgres_sqlalchemy_url())
@@ -180,7 +201,15 @@ class FraudFeatureStore:
         Returns:
             bool: `True` quando o apply é concluído com sucesso.
         """
-        
+        # Garante compatibilidade de conversor antes de qualquer conexão SQLite
+        _patch_sqlite_timestamp_converters()
+
+        # Remove dados legados (epoch int) para forçar re-materialização em ISO
+        sqlite_path = FS_ROOT / "online_store.db"
+        if sqlite_path.exists():
+            sqlite_path.unlink()
+            logger.info("Online store removido para re-materialização com formato ISO")
+
         try:
             final_path = self._ensure_parquet(path)
             table_name = self._load_source_to_postgres(final_path, name)
@@ -232,6 +261,7 @@ class FraudFeatureStore:
         Returns:
             Dict[str, Any]: Dicionário achatado com uma linha de features.
         """
+        _patch_sqlite_timestamp_converters()
         try:
             # TODO: Validar se o transaction_id existe
             view = self.store.get_feature_view(view_name)
@@ -289,8 +319,9 @@ class FraudFeatureStore:
         Args:
             days: Quantidade de dias para trás a partir de agora.
         """
-        start_date = datetime.now() - timedelta(days=days)
-        end_date = datetime.now()
+        from datetime import timezone
+        end_date = datetime.now(tz=timezone.utc)
+        start_date = end_date - timedelta(days=days)
         logger.info(f"🚀 Materializando de {start_date} até {end_date}")
         self.store.materialize(start_date, end_date)
 
