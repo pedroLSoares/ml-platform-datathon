@@ -6,7 +6,6 @@ WORKDIR /app
 RUN apt-get update && apt-get install -y \
     build-essential \
     curl \
-    default-jre-headless \
     && rm -rf /var/lib/apt/lists/*
 
 
@@ -19,7 +18,7 @@ COPY pyproject.toml poetry.lock* ./
 # Instalar Poetry e dependências
 RUN pip install --no-cache-dir poetry && \
     poetry config virtualenvs.create false && \
-    poetry install --no-interaction --no-ansi
+    poetry install --no-interaction --no-ansi --no-root
 
 # Copiar código da aplicação
 COPY . .

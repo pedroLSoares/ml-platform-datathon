@@ -1,11 +1,13 @@
-# Dados brutos (gerenciados por DVC)
+# Dados — nenhum diretório de dados vai para a imagem
 data/raw
-datasets
-
-# Dados processados (podem ser recriados)
 data/processed
 data/feature_store
 data/monitoring
+data/minio_data
+data/gold
+data/knowledge_base
+data/uploads
+datasets
 
 # MLflow e modelos
 mlruns
@@ -64,9 +66,8 @@ pytest.ini
 # Notebooks (opcionais em produção)
 notebooks
 
-# Uploads temporários
-data/uploads
-data/raw
+# mlruns local (MLflow usa o servidor, não local)
+mlruns/
 
 
 # Logging

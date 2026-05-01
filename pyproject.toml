@@ -35,9 +35,11 @@ dependencies = [
     "feast[postgres] (==0.47.0)",
     "psycopg2-binary (>=2.9.12,<3.0.0)",
     "sqlalchemy (>=2.0.0)",
-    "apache-airflow (>=3.2.1,<4.0.0)",
-    "mlflow (>=3.11.1,<4.0.0)"
+    "mlflow (>=3.11.1,<4.0.0)",
 ]
+
+[tool.poetry.group.airflow.dependencies]
+apache-airflow = ">=3.2.1,<4.0.0"
 
 [tool.poetry]
 package-mode = false
