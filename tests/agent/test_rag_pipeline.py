@@ -1,5 +1,4 @@
 from unittest.mock import MagicMock, patch
-from pathlib import Path
 
 from src.agent.rag_pipeline import _build_documents, _FRAUD_PATTERNS
 
@@ -43,7 +42,7 @@ class TestGetRagRetriever:
         mock_vectorstore = MagicMock()
         mock_faiss.load_local.return_value = mock_vectorstore
 
-        retriever = get_rag_retriever(k=3)
+        get_rag_retriever(k=3)
 
         mock_faiss.load_local.assert_called_once()
         mock_vectorstore.as_retriever.assert_called_once_with(search_kwargs={"k": 3})
@@ -61,7 +60,7 @@ class TestGetRagRetriever:
         mock_vectorstore = MagicMock()
         mock_faiss.from_documents.return_value = mock_vectorstore
 
-        retriever = get_rag_retriever(k=2)
+        get_rag_retriever(k=2)
 
         mock_faiss.from_documents.assert_called_once()
         mock_vectorstore.save_local.assert_called_once()
