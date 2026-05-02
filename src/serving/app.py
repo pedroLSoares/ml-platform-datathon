@@ -1,13 +1,10 @@
 import logging
-import sqlite3
-from fastapi import FastAPI, BackgroundTasks, HTTPException, Response
+from fastapi import FastAPI, BackgroundTasks, HTTPException
 from fastapi.responses import PlainTextResponse
 from pathlib import Path
-import pandas as pd
 import time
 
 from src.data.transform_dataset import build_gold_table
-from src.features.feature_store import fs_manager
 from src.serving.dto.train_request import TrainRequest
 from src.serving.dto.predict_request import PredictRequest
 from src.serving.dto.feature_view_request import FeatureViewRequest
@@ -59,14 +56,14 @@ async def metrics():
 def _run_data_transform_task(raw_s3_path: str, gold_path: str, limit: int):
     """Executa transformação RAW->GOLD fora do ciclo da requisição HTTP."""
     try:
-        logger.info(f"🔄 Iniciando transformação de dataset...")
+        logger.info("🔄 Iniciando transformação de dataset...")
         logger.info(f"   📥 RAW: {raw_s3_path}")
         logger.info(f"   📤 GOLD: {gold_path}")
         logger.info(f"   📊 Limite: {limit:,} linhas")
         
         build_gold_table(raw_s3_path, gold_path, limit)
         
-        logger.info(f"✅ Transformação de dataset concluída com sucesso!")
+        logger.info("✅ Transformação de dataset concluída com sucesso!")
     except Exception as e:
         logger.error(f"❌ Erro na transformação de dataset: {str(e)}", exc_info=True)
         raise
@@ -94,7 +91,7 @@ async def transform_dataset(req: DataTransformRequest, background_tasks: Backgro
         Status da operação iniciada
     """
     try:
-        logger.info(f"📋 Request recebido para transformação de dataset")
+        logger.info("📋 Request recebido para transformação de dataset")
         
         # Agendar execução em background
         background_tasks.add_task(
@@ -163,7 +160,7 @@ async def train_model(req: TrainRequest, background_tasks: BackgroundTasks):
     }
 
 @app.post("/fv/predict")
-async def predict(transaction_id: int):
+async def predictWithFv(transaction_id: int):
     """Realiza inferência online consultando features no Feast."""
     start_time = time.time()
     try:
@@ -197,15 +194,16 @@ async def predict(transaction_id: int):
 @app.post("/predict")
 async def predict(req: PredictRequest):
     """Endpoint de predição por payload tabular já pré-processado."""
+    import pandas as pd
     try:
-        model = get_production_model(req.model_version)
+        df_input = pd.DataFrame(req.features)
+        model = get_production_model(req.model_version or "latest")
         missing_cols = set(EXPECTED_COLUMNS) - set(df_input.columns)
         if missing_cols:
             raise HTTPException(
-                status_code=400, 
-                detail=f"Missing columns in input: {list(missing_cols)}"
+                status_code=400,
+                detail=f"Missing columns in input: {list(missing_cols)}",
             )
-        
         df_input = df_input[EXPECTED_COLUMNS]
         predictions = model["executor"].predict(df_input)
 

@@ -57,7 +57,7 @@ class LakeStore:
             target_path = self._build_path(path)
             logger.info(f"Salvando DataFrame no Lake Store: {"aws storage" if target_path.startswith("s3") else "local storage"} | Mode: {mode} | Schema Mode: {schema_mode}")
 
-            write_deltalake(
+            write_deltalake(  # type: ignore[call-overload]
                 target_path,
                 data=df,
                 mode=mode,

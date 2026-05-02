@@ -39,7 +39,7 @@ def train_and_log(
     Raises:
         Exception: Propaga erros durante treinamento
     """
-    registered_name = f"Fraud-Detection-Pipeline"
+    registered_name = "Fraud-Detection-Pipeline"
     if version_type == "production":
         registered_name += "-Production"
     
@@ -53,7 +53,7 @@ def train_and_log(
         try:
             df, data_version = lake_store.get_df(data_path)
             logger.info(f"✅ Dados carregados! Shape: {df.shape} | Versão: {data_version}")
-        except FileNotFoundError as e:
+        except FileNotFoundError:
             logger.error(f"❌ Arquivo não encontrado: {data_path}")
             training_errors.labels(model_type=model_class.__name__, error_type="FileNotFoundError").inc()
             raise
@@ -118,7 +118,7 @@ def train_and_log(
                 mlflow.log_param("random_state", random_state)
 
                 # ========== TREINAMENTO DO MODELO ==========
-                logger.info(f"🚀 Iniciando treinamento do modelo...")
+                logger.info("🚀 Iniciando treinamento do modelo...")
                 start_time = time.time()
                 
                 pipeline.fit(X_train, y_train)
@@ -179,7 +179,7 @@ def train_and_log(
                 logger.info(f"✅ Modelo registrado como: {registered_name}")
 
                 # ========== SUCESSO ==========
-                logger.info(f"🎉 Treinamento concluído com sucesso!")
+                logger.info("🎉 Treinamento concluído com sucesso!")
                 logger.info(f"   - Run ID: {run.info.run_id}")
                 logger.info(f"   - Tempo total: {training_time:.2f}s")
 

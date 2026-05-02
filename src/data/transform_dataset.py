@@ -1,4 +1,3 @@
-import os
 import logging
 import pandas as pd
 from datetime import datetime, timedelta
@@ -92,9 +91,12 @@ def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 5000):
         for col in df_gold.columns:
             if col not in exclude_cols:
                 col_dtype = str(df_gold[col].dtype)
-                if "float" in col_dtype: f_type = "float32"
-                elif "int" in col_dtype or "bool" in col_dtype: f_type = "int64"
-                else: f_type = "string"
+                if "float" in col_dtype:
+                    f_type = "float32"
+                elif "int" in col_dtype or "bool" in col_dtype:
+                    f_type = "int64"
+                else:
+                    f_type = "string"
                 dynamic_schema.append(Field(name=col, dtype=TYPE_MAP[f_type]))
 
         logger.info("🚀 Registrando Master View apontando para o S3...")

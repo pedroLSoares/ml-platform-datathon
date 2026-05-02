@@ -37,7 +37,7 @@ try:
         PostgreSQLSource,
     )
 except ImportError:
-    from feast import PostgreSQLSource  # type: ignore[attr-defined]
+    from feast import PostgreSQLSource  # type: ignore[attr-defined,no-redef]
 
 logger = logging.getLogger(__name__)
 
@@ -47,7 +47,9 @@ PROJECT_ROOT = Path(os.getcwd())
 FS_ROOT = PROJECT_ROOT / "data" / "feature_store"
 S3_ACCESS_KEY = os.getenv("AWS_ACCESS_KEY_ID", "admin")
 S3_SECRET_KEY = os.getenv("AWS_SECRET_ACCESS_KEY", "password123")
-REGISTRY_PATH = "s3://fraud-lake/feature_store/registry.db"
+_IS_TEST = os.getenv("ENVIRONMENT") == "test"
+REGISTRY_PATH = str(FS_ROOT / "registry.db") if _IS_TEST else "s3://fraud-lake/feature_store/registry.db"
+ONLINE_STORE_PATH = os.getenv("FEAST_ONLINE_STORE_PATH", str(FS_ROOT / "online_store.db"))
 POSTGRES_HOST = os.getenv("POSTGRES_HOST", "feast-postgres")
 POSTGRES_PORT = int(os.getenv("POSTGRES_PORT", "5432"))
 POSTGRES_DB = os.getenv("POSTGRES_DB", "feast")
@@ -61,11 +63,15 @@ class FraudFeatureStore:
         """Inicializa o repositório Feast local com registry e online store SQLite."""
         FS_ROOT.mkdir(parents=True, exist_ok=True)
 
-        repo_config = RepoConfig(
-            project="fraud_detection_platform",
-            provider="local",
-            registry=REGISTRY_PATH,
-            offline_store={
+        registry_config = (
+            REGISTRY_PATH
+            if _IS_TEST
+            else {"path": REGISTRY_PATH, "cache_ttl_seconds": 600}
+        )
+        offline_store_config = (
+            {"type": "file"}
+            if _IS_TEST
+            else {
                 "type": "postgres",
                 "host": POSTGRES_HOST,
                 "port": POSTGRES_PORT,
@@ -73,21 +79,19 @@ class FraudFeatureStore:
                 "db_schema": POSTGRES_SCHEMA,
                 "user": POSTGRES_USER,
                 "password": POSTGRES_PASSWORD,
-                "sslmode": "disable"
-            },
-            online_store={
-                "type": "postgres", 
-                "host": POSTGRES_HOST,
-                "port": POSTGRES_PORT,
-                "database": POSTGRES_DB,
-                "db_schema": POSTGRES_SCHEMA,
-                "user": POSTGRES_USER,
-                "password": POSTGRES_PASSWORD,
-                "sslmode": "disable"
-                },
+                "sslmode": "disable",
+            }
+        )
+        online_store_config = {"type": "sqlite", "path": ONLINE_STORE_PATH}
+
+        repo_config = RepoConfig(
+            project="fraud_detection_platform",
+            provider="local",
+            registry=registry_config,
+            offline_store=offline_store_config,
+            online_store=online_store_config,
             repo_path=str(PROJECT_ROOT),
-            entity_key_serialization_version=2
-            
+            entity_key_serialization_version=2,
         )
         self.store = FeatureStore(config=repo_config)
 
@@ -131,7 +135,7 @@ class FraudFeatureStore:
         
         return str(path.absolute())
 
-    def _pandas_storage_options(self) -> Dict[str, str]:
+    def _pandas_storage_options(self) -> Dict[str, Any]:
         """Opcoes de autenticacao para pandas acessar S3/MinIO."""
         storage_options = {
             "key": S3_ACCESS_KEY,
@@ -241,16 +245,16 @@ class FraudFeatureStore:
                 tags={"environment": "production", "source": "minio"}
             )
             
-            logger.info(f"\n🚀 Aplicando Feature Views...")
+            logger.info("\n🚀 Aplicando Feature Views...")
             self.store.apply(entities + [identity_fv])
-            logger.info(f"   ✅ Feature Views registradas com sucesso!")
+            logger.info("   ✅ Feature Views registradas com sucesso!")
 
-            logger.info(f"\n📋 Feature Views registradas:")
+            logger.info("\n📋 Feature Views registradas:")
             fvs = self.store.list_feature_views()
             for fv in fvs:
                 logger.info(f"   - {fv.name} ({len(fv.schema)} fields)")
             
-            logger.info(f"\n✅ TUDO REGISTRADO COM SUCESSO!")
+            logger.info("\n✅ TUDO REGISTRADO COM SUCESSO!")
             logger.info("=" * 70)
             
             return True
@@ -322,7 +326,7 @@ class FraudFeatureStore:
             logger.error(f"❌ Erro ao recuperar features históricas: {e}")
             raise
     
-    def materialize(self, start_date: datetime = None, days: int = 0):
+    def materialize(self, start_date: "datetime | None" = None, days: int = 0):
         """Materializa features para o online store.
 
         Args:
@@ -341,4 +345,22 @@ class FraudFeatureStore:
         logger.info(f"🚀 Materializando de {effective_start} até {end_date}")
         self.store.materialize(effective_start, end_date)
 
-fs_manager = FraudFeatureStore()
+class _LazyFraudFeatureStore:
+    """Proxy lazy: adia a inicialização do FraudFeatureStore para o primeiro acesso.
+
+    Isso evita conexões com S3/PostgreSQL no import, permitindo que testes
+    façam mock dos métodos sem precisar de infraestrutura real.
+    """
+
+    _instance: "FraudFeatureStore | None" = None
+
+    def _get(self) -> "FraudFeatureStore":
+        if self._instance is None:
+            self._instance = FraudFeatureStore()
+        return self._instance
+
+    def __getattr__(self, name: str):
+        return getattr(self._get(), name)
+
+
+fs_manager = _LazyFraudFeatureStore()

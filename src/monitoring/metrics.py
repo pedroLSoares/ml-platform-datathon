@@ -3,7 +3,6 @@ Módulo centralizado de métricas Prometheus
 Exporta métricas para Grafana
 """
 from prometheus_client import Counter, Gauge, Histogram, generate_latest
-import time
 
 # ============= MÉTRICAS DE TREINAMENTO =============
 training_duration_seconds = Histogram(

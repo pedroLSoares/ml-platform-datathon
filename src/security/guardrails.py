@@ -104,7 +104,7 @@ class OutputGuardrail:
 
         if results:
             logger.warning("PII detectado no output do LLM: %d entidade(s)", len(results))
-            anonymized = self._anonymizer.anonymize(text=llm_output, analyzer_results=results)
+            anonymized = self._anonymizer.anonymize(text=llm_output, analyzer_results=results)  # type: ignore[arg-type]
             return anonymized.text
 
         return llm_output
