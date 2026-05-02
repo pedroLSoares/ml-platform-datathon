@@ -36,9 +36,13 @@ class LakeStore:
             return f"{self.storage_path}/{path}"
         return path
 
-    def get_df(self, path: str):
+    def get_df(self, path: str, version: str = "latest"):
         final_path = self._build_path(path)
-        dt = DeltaTable(final_path)
+        dt = None
+        if(version != "latest" and version is not None):
+            dt = DeltaTable(final_path, version=int(version))
+        else:
+            dt = DeltaTable(final_path)
         version = dt.version()
         return dt.to_pandas(), version
 

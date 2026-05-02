@@ -95,11 +95,12 @@ class TestLogToMlflow:
     def setup_method(self):
         self.cb = AgentTelemetryCallback(run_id="t1")
 
+    @patch("src.monitoring.llm_telemetry._get_or_create_experiment", return_value="exp1")
     @patch("mlflow.log_params")
     @patch("mlflow.log_metrics")
     @patch("mlflow.start_run")
     @patch("mlflow.set_tracking_uri")
-    def test_logs_metrics_and_params(self, _uri, mock_run, mock_metrics, mock_params):
+    def test_logs_metrics_and_params(self, _uri, mock_run, mock_metrics, mock_params, _exp):
         mock_run.return_value.__enter__ = lambda s: s
         mock_run.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -110,11 +111,12 @@ class TestLogToMlflow:
         assert "latency_ms" in logged
         assert logged["latency_ms"] == 250.0
 
+    @patch("src.monitoring.llm_telemetry._get_or_create_experiment", return_value="exp1")
     @patch("mlflow.log_params")
     @patch("mlflow.log_metrics")
     @patch("mlflow.start_run")
     @patch("mlflow.set_tracking_uri")
-    def test_logs_error_type_in_params(self, _uri, mock_run, _metrics, mock_params):
+    def test_logs_error_type_in_params(self, _uri, mock_run, _metrics, mock_params, _exp):
         mock_run.return_value.__enter__ = lambda s: s
         mock_run.return_value.__exit__ = MagicMock(return_value=False)
 
@@ -124,11 +126,12 @@ class TestLogToMlflow:
         assert params["error"] == "True"
         assert params["error_type"] == "TimeoutError"
 
+    @patch("src.monitoring.llm_telemetry._get_or_create_experiment", return_value="exp1")
     @patch("mlflow.log_params")
     @patch("mlflow.log_metrics")
     @patch("mlflow.start_run")
     @patch("mlflow.set_tracking_uri")
-    def test_tool_names_included_in_params(self, _uri, mock_run, _metrics, mock_params):
+    def test_tool_names_included_in_params(self, _uri, mock_run, _metrics, mock_params, _exp):
         mock_run.return_value.__enter__ = lambda s: s
         mock_run.return_value.__exit__ = MagicMock(return_value=False)
         self.cb.on_tool_start({"name": "search_fraud_patterns"}, "q")

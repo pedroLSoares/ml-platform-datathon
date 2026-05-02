@@ -26,7 +26,8 @@ def train_and_log(
     data_path: str = "data/processed/fraud_table",
     test_size: float = 0.2,
     random_state: int = 42,
-    version_type: str = "production"
+    version_type: str = "production",
+    df_version: str = "latest"
 ) -> str:
     """
     Treina o pipeline completo e registra no MLflow.
@@ -52,7 +53,7 @@ def train_and_log(
         # ========== CARREGAMENTO DE DADOS ==========
         logger.info(f"📥 Carregando dados de: {data_path}")
         try:
-            df, data_version = lake_store.get_df(data_path)
+            df, data_version = lake_store.get_df(data_path, df_version)
             logger.info(f"✅ Dados carregados! Shape: {df.shape} | Versão: {data_version}")
         except FileNotFoundError:
             logger.error(f"❌ Arquivo não encontrado: {data_path}")
