@@ -34,17 +34,6 @@ with DAG(
     """,
 ) as dag:
 
-    sync_logs = BashOperator(
-        task_id="sync_inference_logs",
-        bash_command=f"""
-set -e
-echo ">>> Sincronizando dataset e feature store..."
-curl -sf -X POST "{ML_API_URL}/sync-dataset"
-echo ""
-echo ">>> Sincronização concluída."
-""",
-    )
-
     check_drift = BashOperator(
         task_id="check_drift",
         bash_command=f"""
@@ -97,4 +86,4 @@ else:
 """,
     )
 
-    sync_logs >> check_drift >> validate_drift
+    check_drift >> validate_drift

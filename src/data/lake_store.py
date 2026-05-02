@@ -67,6 +67,19 @@ class LakeStore:
         except Exception as e:
             logger.exception(f"Erro ao salvar dados no Lake Store: {str(e)}")
             raise e
+        
+    def get_data(self, path: str):
+        """Recupera dados do Lake Store como DataFrame e versão do Delta."""
+        try:
+            final_path = self._build_path(path)
+            logger.info(f"Recuperando dados do Lake Store: {final_path}")
+            dt = DeltaTable(final_path)
+            version = dt.version()
+            df = dt.to_pandas()
+            return df, version
+        except Exception as e:
+            logger.exception(f"Erro ao recuperar dados do Lake Store: {str(e)}")
+            raise e
 
 lake_store = LakeStore(
     storage_path="s3://fraud-lake"
