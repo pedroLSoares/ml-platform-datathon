@@ -25,7 +25,7 @@ def add_event_timestamp(df: pd.DataFrame) -> pd.DataFrame:
     df['event_timestamp'] = pd.to_datetime(df['event_timestamp']).dt.tz_localize('UTC')
     return df
 
-def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 50000):
+def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 5000):
     """
     Constrói camada Gold a partir de dados RAW e enriquecimento via Feast.
 
@@ -75,6 +75,7 @@ def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 50000):
         df_gold = df_gold.reset_index(drop=True)
 
         # 4. PERSISTÊNCIA NA CAMADA GOLD (S3/DELTA)
+        logger.info(f"💾 Sample: {df_gold.head()}")
         logger.info(f"💾 Salvando Tabela Gold (Delta) no MinIO: {gold_path}")
         lake_store.save(df_gold, gold_path, mode="overwrite", schema_mode="overwrite")
 

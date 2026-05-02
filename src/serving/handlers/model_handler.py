@@ -43,33 +43,3 @@ def run_training_task(req: TrainRequest):
         
     except Exception as e:
         print(f"❌ Erro no treinamento: {str(e)}")
-
-
-
-def get_production_model(model_version: str):
-    """Carrega modelo registrado no MLflow Model Registry.
-
-    Args:
-        model_version: Versão explícita ou `latest`.
-
-    Returns:
-        dict: Executor carregado e versão resolvida.
-    """
-    client = MlflowClient()
-    mlflow.set_tracking_uri("http://mlflow_server:5000")
-
-    if model_version == "latest":
-        latest_versions = client.get_latest_versions(MODEL_NAME)
-        if not latest_versions:
-            raise HTTPException(status_code=404, detail="Nenhum modelo registrado encontrado.")
-        actual_version = latest_versions[-1].version
-        model_uri = f"models:/{MODEL_NAME}/{actual_version}"
-    else:
-        actual_version = model_version
-        model_uri = f"models:/{MODEL_NAME}/{model_version}"
-
-
-    return  {
-        "executor": mlflow.sklearn.load_model(model_uri),
-        "version": actual_version,
-    }

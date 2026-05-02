@@ -75,7 +75,16 @@ class FraudFeatureStore:
                 "password": POSTGRES_PASSWORD,
                 "sslmode": "disable"
             },
-            online_store={"type": "sqlite", "path": str(FS_ROOT / "online_store.db")},
+            online_store={
+                "type": "postgres", 
+                "host": POSTGRES_HOST,
+                "port": POSTGRES_PORT,
+                "database": POSTGRES_DB,
+                "db_schema": POSTGRES_SCHEMA,
+                "user": POSTGRES_USER,
+                "password": POSTGRES_PASSWORD,
+                "sslmode": "disable"
+                },
             repo_path=str(PROJECT_ROOT),
             entity_key_serialization_version=2
             
@@ -313,16 +322,23 @@ class FraudFeatureStore:
             logger.error(f"❌ Erro ao recuperar features históricas: {e}")
             raise
     
-    def materialize(self, days: int = 30):
-        """Materializa features para o online store em janela retroativa.
+    def materialize(self, start_date: datetime = None, days: int = 0):
+        """Materializa features para o online store.
 
         Args:
-            days: Quantidade de dias para trás a partir de agora.
+            start_date: Data de início (UTC). Se None, usa base fixa de 2020-01-01
+                        para cobrir qualquer dataset histórico.
+            days: Alternativa a start_date: número de dias retroativos a partir de agora.
         """
         from datetime import timezone
         end_date = datetime.now(tz=timezone.utc)
-        start_date = end_date - timedelta(days=days)
-        logger.info(f"🚀 Materializando de {start_date} até {end_date}")
-        self.store.materialize(start_date, end_date)
+        if start_date is not None:
+            effective_start = start_date if start_date.tzinfo else start_date.replace(tzinfo=timezone.utc)
+        elif days > 0:
+            effective_start = end_date - timedelta(days=days)
+        else:
+            effective_start = datetime(2020, 1, 1, tzinfo=timezone.utc)
+        logger.info(f"🚀 Materializando de {effective_start} até {end_date}")
+        self.store.materialize(effective_start, end_date)
 
 fs_manager = FraudFeatureStore()
