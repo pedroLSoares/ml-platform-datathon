@@ -97,7 +97,7 @@ def get_model_performance(_input: str = "") -> str:
             return f"Nenhum modelo '{_MODEL_NAME}' registrado no MLflow."
 
         latest = sorted(versions, key=lambda v: int(v.version), reverse=True)[0]
-        run = client.get_run(latest.run_id)
+        run = client.get_run(latest.run_id or "")
         m = run.data.metrics
 
         lines = [f"Modelo: {_MODEL_NAME} v{latest.version} ({latest.current_stage})"]

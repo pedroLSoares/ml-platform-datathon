@@ -1,4 +1,3 @@
-import pandas as pd
 from lightgbm import LGBMClassifier
 from src.serving.dto.train_request import TrainRequest
 import mlflow
@@ -15,6 +14,32 @@ MODEL_MAP = {
     "lightgbm": LGBMClassifier
 }
 
+
+
+def get_production_model(model_version: str) -> dict:
+    """Carrega o modelo de produção do MLflow Model Registry.
+
+    Args:
+        model_version: Versão específica ou "latest" para a mais recente.
+
+    Returns:
+        Dict com keys "executor" (modelo carregado) e "version" (str).
+
+    Raises:
+        HTTPException 404 se nenhum modelo estiver registrado.
+    """
+    client = MlflowClient()
+    if model_version == "latest":
+        versions = client.get_latest_versions(MODEL_NAME)
+        if not versions:
+            raise HTTPException(status_code=404, detail=f"Nenhum modelo '{MODEL_NAME}' registrado.")
+        version = str(versions[0].version)
+    else:
+        version = model_version
+
+    model_uri = f"models:/{MODEL_NAME}/{version}"
+    executor = mlflow.sklearn.load_model(model_uri)
+    return {"executor": executor, "version": version}
 
 
 def run_training_task(req: TrainRequest):

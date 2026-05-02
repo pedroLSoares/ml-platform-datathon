@@ -1,9 +1,9 @@
+from typing import Any
 from src.features.feature_store import fs_manager
 import logging
 import pandas as pd
-import pandas as pd
 import mlflow
-from fastapi import  HTTPException
+from fastapi import HTTPException
 from mlflow.tracking import MlflowClient
 from datetime import datetime
 from src.data.lake_store import lake_store
@@ -39,7 +39,7 @@ def get_production_model(model_version: str):
         "version": actual_version,
     }
 
-def _register_inference_log(df_inference: pd.DataFrame, prediction: int, probability: float, model_version: str):
+def _register_inference_log(df_inference: pd.DataFrame, prediction: Any, probability: Any, model_version: str):
     """Persiste payload e resultado de inferência na camada de monitoramento."""
     df_log = df_inference.copy()
     df_log["prediction"] = int(prediction[0])
@@ -51,7 +51,7 @@ def _register_inference_log(df_inference: pd.DataFrame, prediction: int, probabi
 
 
 
-def predict_with_fv(transaction_id: int) -> str:
+def predict_with_fv(transaction_id: int) -> "tuple[Any, float, Any]":
     """Consulta o modelo de ML para obter a probabilidade de fraude de uma transação.
 
     Input: ID numérico da transação (TransactionID como string).

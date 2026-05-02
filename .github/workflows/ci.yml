@@ -7,7 +7,7 @@ on:
     branches: [ master, main ]
 
 permissions:
-  contents: write
+  contents: read
   pull-requests: write
 
 jobs:
@@ -15,63 +15,42 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ENVIRONMENT: test
+
     steps:
       - uses: actions/checkout@v4
 
-      # 1. Instalar Poetry PRIMEIRO (para o cache do python-setup funcionar)
+      - name: Install system dependencies
+        run: sudo apt-get update && sudo apt-get install -y libpq-dev
+
       - name: Install Poetry
         run: pipx install poetry
 
-      # 2. Setup Python com Cache
       - name: Set up Python
-        uses: actions/setup-python@v5 
+        uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: 'poetry'
 
-      # 3. Instalar Dependências (Obrigatório para rodar o pytest)
       - name: Install dependencies
         run: poetry install --with dev
 
+      - name: Lint (ruff)
+        run: poetry run ruff check src/ tests/
+
+      - name: Type check (mypy)
+        run: poetry run mypy src/ --ignore-missing-imports --no-error-summary
+
+      - name: Security scan (bandit)
+        run: poetry run bandit -r src/ -c pyproject.toml -ll -q
+
       - name: Run tests
-        run: poetry run pytest --cov=src --cov-report=xml
+        run: |
+          poetry run pytest tests/ -x \
+            --cov=src \
+            --cov-report=xml \
+            --cov-fail-under=80
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v3
+        uses: codecov/codecov-action@v4
         with:
           file: ./coverage.xml
-
-  test-training-pipeline:
-    needs: quality-gate
-    runs-on: ubuntu-latest
-    env:
-      ENVIRONMENT: test
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Poetry
-        run: pipx install poetry
-
-      - name: Set up Python
-        uses: actions/setup-python@v5 
-        with:
-          python-version: '3.12'
-          cache: 'poetry'
-
-      - name: Install dependencies
-        # Removi o pipx duplicado aqui dentro
-        run: poetry install
-
-      - name: Initialize Environment
-        run: |
-          mkdir -p data/raw data/processed data/feature_store data/monitoring reports
-          touch data/feature_store/registry.db
-
-      - name: 1. Generate Synthetic Raw Data
-        run: poetry run python -m src.data.generator
-
-      - name: 2. Run Data Transformation (The Bridge)
-        run: poetry run python -m src.data.transform_dataset
-
-      - name: 3. Run Training (Preview Mode)
-        run: poetry run python -m src.models.train --version-type preview

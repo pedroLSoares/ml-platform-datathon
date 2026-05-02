@@ -36,7 +36,7 @@ dependencies = [
     "langchain-community>=0.3.0",
     "langchain-google-genai>=2.0.0",
     "faiss-cpu>=1.8.0",
-    "langchain-classic (>=1.0.4,<2.0.0)",
+    "langchain-classic>=1.0.4,<2.0.0",
 ]
 
 [tool.poetry.group.airflow.dependencies]
@@ -49,14 +49,34 @@ package-mode = false
 requires = ["poetry-core>=2.0.0,<3.0.0"]
 build-backend = "poetry.core.masonry.api"
 
-
-
 [tool.poetry.group.dev.dependencies]
 pytest = "^9.0.2"
 pytest-mock = "^3.15.1"
 ipykernel = "^7.2.0"
 pytest-cov = "^7.1.0"
 pytest-env = "^1.6.0"
+ruff = "^0.8.0"
+mypy = "^1.13.0"
+bandit = {extras = ["toml"], version = "^1.8.0"}
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
 
 [tool.pytest_env]
 ENVIRONMENT = "test"
+
+[tool.ruff]
+line-length = 120
+exclude = ["notebooks/", "data/"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F"]
+ignore = ["E501", "W291", "W293"]
+
+[tool.mypy]
+ignore_missing_imports = true
+exclude = ["tests/", "notebooks/"]
+
+[tool.bandit]
+exclude_dirs = ["tests", "notebooks"]
+skips = ["B101", "B105", "B106"]

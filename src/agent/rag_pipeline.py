@@ -87,7 +87,7 @@ def get_rag_retriever(k: int = 3) -> VectorStoreRetriever:
     """
     embeddings = GoogleGenerativeAIEmbeddings(
         model=os.environ.get("GEMINI_EMBEDDING_MODEL", "models/gemini-embedding-exp-03-07"),
-        google_api_key=os.environ.get("GOOGLE_API_KEY"),
+        google_api_key=os.environ.get("GOOGLE_API_KEY"),  # type: ignore[call-arg]
     )
 
     index_path = str(_INDEX_PATH)

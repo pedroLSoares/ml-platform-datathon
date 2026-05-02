@@ -123,14 +123,6 @@ class TestTrainAndLog:
             version_type="preview"
         )
 
-        # Verifica tags obrigatórias
-        expected_tag_calls = [
-            call("model_type", "classification"),
-            call("framework", "lightgbm"),
-            call("risk_level", "high"),
-            call("training_data_version", "1"),
-            call("version_type", "preview"),
-        ]
         mock_mlflow.set_tags.assert_called_once_with({
             "model_type": "classification",
             "framework": "lightgbm",
