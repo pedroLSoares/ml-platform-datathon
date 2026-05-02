@@ -53,7 +53,7 @@ def get_fraud_agent(
         logger.warning("Datathon exige ≥ 3 tools. Disponíveis: %d", len(FRAUD_TOOLS))
 
     llm = ChatGoogleGenerativeAI(
-        model="gemini-2.5-flash",
+        model=model_name,
         temperature=temperature,
         api_key=os.environ.get("GOOGLE_API_KEY"),
         # project="prefab-clover-492218-t3",

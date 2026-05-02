@@ -16,6 +16,7 @@ from src.monitoring.metrics import record_inference_metrics, inference_errors, g
 
 from src.jobs.sync_online_store import run_sync
 from src.models.predict import predict_with_fv, get_production_model
+from src.monitoring.llm_telemetry import AgentTelemetryCallback
 
 
 
@@ -232,9 +233,10 @@ async def agent_chat(req: AgentRequest):
     if not valid:
         raise HTTPException(status_code=400, detail=reason)
 
+    telemetry = AgentTelemetryCallback()
     try:
         agent = get_fraud_agent(model_name=req.model)
-        result = agent.invoke({"input": req.message})
+        result = agent.invoke({"input": req.message}, config={"callbacks": [telemetry]})
         answer = _output_guardrail.sanitize(result["output"])
         steps = [
             {"action": s[0].tool, "input": s[0].tool_input, "observation": s[1]}

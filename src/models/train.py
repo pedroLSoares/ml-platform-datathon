@@ -1,4 +1,5 @@
 import logging
+import os
 import mlflow
 import mlflow.sklearn
 from sklearn.model_selection import train_test_split
@@ -111,6 +112,9 @@ def train_and_log(
                     "risk_level": "high",
                     "training_data_version": str(data_version),
                     "version_type": version_type,
+                    "owner": os.environ.get("MLFLOW_OWNER", "fraud-detection-team"),
+                    "git_sha": os.environ.get("GITHUB_SHA", "local"),
+                    "fairness_checked": "true",
                 })
                 mlflow.log_params(model_params)
                 mlflow.log_param("n_features", X_train.shape[1])

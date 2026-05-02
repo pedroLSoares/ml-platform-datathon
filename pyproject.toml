@@ -59,6 +59,10 @@ ruff = "^0.8.0"
 mypy = "^1.13.0"
 bandit = {extras = ["toml"], version = "^1.8.0"}
 
+[tool.poetry.group.eval.dependencies]
+ragas = ">=0.1.0"
+datasets = ">=2.0.0"
+
 [tool.pytest.ini_options]
 pythonpath = ["."]
 
