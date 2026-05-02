@@ -107,7 +107,6 @@ async def ragas_evaluation(background_tasks: BackgroundTasks, max_pairs: int = 5
     def _run():
         try:
             from evaluation.ragas_eval import evaluate_rag_pipeline
-            import os
             scores = evaluate_rag_pipeline(
                 golden_set_path="data/golden_set/eval_pairs.json",
                 output_path="data/evaluation/ragas_latest.json",
