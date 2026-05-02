@@ -107,7 +107,7 @@ def evaluate_rag_pipeline(
             }
         )
 
-    dataset = Dataset.from_list(records)
+    dataset = Dataset.from_list(records)  # type: ignore[attr-defined]
 
     google_api_key = os.environ.get("GOOGLE_API_KEY")
     gemini_model = os.environ.get("GEMINI_MODEL", "gemini-2.0-flash-lite")

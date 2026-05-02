@@ -16,7 +16,7 @@ import logging
 import os
 import time
 import uuid
-from typing import Any, Union
+from typing import Any
 
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.outputs import LLMResult
@@ -55,7 +55,7 @@ class AgentTelemetryCallback(BaseCallbackHandler):
             last["output_len"] = len(output)
             last["error"] = False
 
-    def on_tool_error(self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any) -> None:
+    def on_tool_error(self, error: BaseException, **kwargs: Any) -> None:
         if self._tool_calls:
             last = self._tool_calls[-1]
             last["duration_ms"] = round((time.time() - last.pop("start", time.time())) * 1000, 1)
@@ -70,9 +70,7 @@ class AgentTelemetryCallback(BaseCallbackHandler):
         self._output_chars = len(str(outputs.get("output", "")))
         self._log_to_mlflow(duration_ms, error=False)
 
-    def on_chain_error(
-        self, error: Union[Exception, KeyboardInterrupt], **kwargs: Any
-    ) -> None:
+    def on_chain_error(self, error: BaseException, **kwargs: Any) -> None:
         duration_ms = round((time.time() - self._start_time) * 1000, 1)
         self._log_to_mlflow(duration_ms, error=True, error_type=type(error).__name__)
 
