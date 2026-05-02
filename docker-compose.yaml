@@ -1,4 +1,148 @@
 services:
+  x-airflow-common: &airflow-common
+    image: apache/airflow:3.2.1
+    environment:
+      &airflow-common-env
+      - AIRFLOW__WEBSERVER__AUTHENTICATE=false
+      - AIRFLOW__API__AUTH_BACKENDS=airflow.api.auth.backend.default # Permite acesso total sem login
+      - AIRFLOW__CORE__AUTH_MANAGER=airflow.providers.fab.auth_manager.fab_auth_manager.FabAuthManager
+      - AIRFLOW_HOME=/opt/airflow
+      - AIRFLOW__DATABASE__SQL_ALCHEMY_CONN=postgresql+psycopg2://airflow:airflow@airflow-postgres:5432/airflow
+      - AIRFLOW__CORE__EXECUTOR=LocalExecutor
+      - AIRFLOW__CORE__LOAD_EXAMPLES=False
+      - AIRFLOW__WEBSERVER__SECRET_KEY=sua_chave_secreta_aqui
+      # Variáveis de Auto-provisionamento (Entrypoint as usa para criar o user)
+      - _AIRFLOW_WWW_USER_CREATE=true
+      - _AIRFLOW_WWW_USER_USERNAME=admin
+      - _AIRFLOW_WWW_USER_PASSWORD=admin
+      - _AIRFLOW_WWW_USER_ROLE=Admin
+      - _AIRFLOW_WWW_USER_EMAIL=admin@example.com
+      # Infra (S3, MLflow, Postgres)
+      - AWS_ACCESS_KEY_ID=admin
+      - AWS_SECRET_ACCESS_KEY=password123
+      - AWS_ENDPOINT_URL=http://minio:9000
+      - AWS_DEFAULT_REGION=us-east-1
+      - AWS_ALLOW_HTTP=true
+      - S3_VERIFY_SSL=false
+      - FEAST_S3_ENDPOINT_URL=http://minio:9000
+      - MLFLOW_TRACKING_URI=http://mlflow_server:5000
+      - AIRFLOW__API__EXECUTION_API_SERVER_URL=http://airflow-api-server:8080/execution/
+      - AIRFLOW__CORE__EXECUTION_API_SERVER_URL=http://airflow-api-server:8080/execution/
+      - AIRFLOW__CORE__FERNET_KEY=81HqDtbqAywKSOumSha3BhWNOdQ26slT6K0YaZeZyPs=
+      - AIRFLOW__API_AUTH__JWT_SECRET=airflow_jwt_secret_dev
+      - AIRFLOW__API_AUTH__JWT_ISSUER=airflow
+      - AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK=true
+      - NO_PROXY=minio,mlflow_server,feast-postgres,localhost,127.0.0.1,airflow-api-server
+      - PYTHONPATH=/opt/airflow/src
+      - POSTGRES_HOST=feast-postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=feast
+      - POSTGRES_USER=feast
+      - POSTGRES_PASSWORD=feast
+      - POSTGRES_SCHEMA=public
+      - ML_API_URL=http://ml-api:8000
+    user: "${AIRFLOW_UID:-50000}:0"
+    volumes:
+      - .:/opt/airflow/src
+      - ./pipeline:/opt/airflow/dags
+      - logs:/opt/airflow/logs
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow_init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        export _AIRFLOW_DB_MIGRATE=true
+        export _AIRFLOW_WWW_USER_CREATE=true
+        export _AIRFLOW_WWW_USER_USERNAME=admin
+        export _AIRFLOW_WWW_USER_PASSWORD=admin
+        mkdir -p /opt/airflow/{logs,dags,plugins,config}
+        /entrypoint airflow version
+    user: "0:0"
+    depends_on:
+      airflow-postgres:
+        condition: service_healthy
+      feast-postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+      mlflow:
+        condition: service_started
+
+  airflow-api-server:
+    <<: *airflow-common
+    container_name: airflow_api_server
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    command: api-server
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/monitor/health"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  airflow-scheduler:
+    <<: *airflow-common
+    hostname: airflow-scheduler
+    container_name: airflow_scheduler
+    restart: unless-stopped
+    command: scheduler
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      airflow-api-server:
+        condition: service_healthy
+
+  airflow-dag-processor:
+    <<: *airflow-common
+    container_name: airflow_dag_processor
+    restart: unless-stopped
+    command: dag-processor
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+      airflow-api-server:
+        condition: service_healthy
+
+  airflow-postgres:
+    image: postgres:16
+    container_name: airflow_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=airflow
+      - POSTGRES_PASSWORD=airflow
+      - POSTGRES_DB=airflow
+    volumes:
+      - airflow_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Postgres dedicado ao Feast (offline store + tabelas carregadas por `register_feature_views`)
+  feast-postgres:
+    image: postgres:16
+    container_name: feast_postgres
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=feast
+      - POSTGRES_PASSWORD=feast
+      - POSTGRES_DB=feast
+    volumes:
+      - feast_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U feast -d feast"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
   minio:
     image: minio/minio
     ports:
@@ -60,34 +204,12 @@ services:
     depends_on:
       - loki
 
-  ml-api:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    ports:
-      - "8000:8000"
-    environment:
-      - AWS_ACCESS_KEY_ID=admin
-      - AWS_SECRET_ACCESS_KEY=password123
-      - AWS_ENDPOINT_URL=http://minio:9000
-      - AWS_REGION=us-east-1
-      - AWS_ALLOW_HTTP=true
-      - S3_VERIFY_SSL=false 
-      - FEAST_S3_ENDPOINT_URL=http://minio:9000 
-      - NO_PROXY=mlflow,minio,localhost,127.0.0.1
-    volumes:
-      - .:/app
-      - /app/__pycache__
-    command: uvicorn src.serving.app:app --host 0.0.0.0 --port 8000 --reload
-    depends_on:
-      - minio
-      - createbuckets
-      - mlflow
+
 
   metrics-exporter:
     build:
       context: .
-      dockerfile: Dockerfile
+      dockerfile: Dockerfile.metrics
     container_name: metrics_exporter
     ports:
       - "8001:8001"
@@ -130,3 +252,40 @@ services:
       --host 0.0.0.0
     depends_on:
       - minio
+  ml-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      - AWS_ACCESS_KEY_ID=admin
+      - AWS_SECRET_ACCESS_KEY=password123
+      - AWS_ENDPOINT_URL=http://minio:9000
+      - AWS_REGION=us-east-1
+      - AWS_ALLOW_HTTP=true
+      - S3_VERIFY_SSL=false 
+      - FEAST_S3_ENDPOINT_URL=http://minio:9000 
+      - NO_PROXY=mlflow,minio,feast-postgres,localhost,127.0.0.1
+      - POSTGRES_HOST=feast-postgres
+      - POSTGRES_PORT=5432
+      - POSTGRES_DB=feast
+      - POSTGRES_USER=feast
+      - POSTGRES_PASSWORD=feast
+      - POSTGRES_SCHEMA=public
+      - MLFLOW_TRACKING_URI=http://mlflow_server:5000
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash-lite}
+      - GEMINI_EMBEDDING_MODEL=${GEMINI_EMBEDDING_MODEL:-models/gemini-embedding-exp-03-07}
+    volumes:
+      - .:/app
+      - /app/__pycache__
+    command: uvicorn src.serving.app:app --host 0.0.0.0 --port 8000 --reload
+    depends_on:
+      - minio
+      - createbuckets
+      - mlflow
+volumes:
+  airflow_postgres_data:
+  logs:
+  feast_postgres_data:

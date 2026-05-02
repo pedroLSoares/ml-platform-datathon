@@ -36,9 +36,13 @@ class LakeStore:
             return f"{self.storage_path}/{path}"
         return path
 
-    def get_df(self, path: str):
+    def get_df(self, path: str, data_version: str = "latest"):
         final_path = self._build_path(path)
-        dt = DeltaTable(final_path)
+        dt = None
+        if(data_version != "latest" and data_version is not None):
+            dt = DeltaTable(final_path, version=int(data_version))
+        else:
+            dt = DeltaTable(final_path)
         version = dt.version()
         return dt.to_pandas(), version
 
@@ -57,7 +61,7 @@ class LakeStore:
             target_path = self._build_path(path)
             logger.info(f"Salvando DataFrame no Lake Store: {"aws storage" if target_path.startswith("s3") else "local storage"} | Mode: {mode} | Schema Mode: {schema_mode}")
 
-            write_deltalake(
+            write_deltalake(  # type: ignore[call-overload]
                 target_path,
                 data=df,
                 mode=mode,
@@ -66,6 +70,19 @@ class LakeStore:
             )
         except Exception as e:
             logger.exception(f"Erro ao salvar dados no Lake Store: {str(e)}")
+            raise e
+        
+    def get_data(self, path: str):
+        """Recupera dados do Lake Store como DataFrame e versão do Delta."""
+        try:
+            final_path = self._build_path(path)
+            logger.info(f"Recuperando dados do Lake Store: {final_path}")
+            dt = DeltaTable(final_path)
+            version = dt.version()
+            df = dt.to_pandas()
+            return df, version
+        except Exception as e:
+            logger.exception(f"Erro ao recuperar dados do Lake Store: {str(e)}")
             raise e
 
 lake_store = LakeStore(

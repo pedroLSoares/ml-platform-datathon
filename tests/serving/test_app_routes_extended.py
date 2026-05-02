@@ -1,8 +1,6 @@
 from unittest.mock import MagicMock, patch
 
 import numpy as np
-import os
-import pandas as pd
 from fastapi.testclient import TestClient
 
 from src.serving.app import app
@@ -25,7 +23,7 @@ def test_transform_dataset_accepts_valid_payload(_mock_bg_task):
     response = client.post(
         "/transform-dataset",
         json={
-            "raw_s3_path": "s3://fraud-lake/raw/train.csv",
+            "raw_path": "s3://fraud-lake/raw/train.csv",
             "gold_path": "gold/fraud_table",
             "limit": 10,
         },
@@ -69,22 +67,17 @@ def test_train_endpoint_accepts_valid_model(_mock_training):
     assert response.json()["model"] == "lightgbm"
 
 
-@patch("src.serving.app._register_inference_log", return_value=None)
 @patch("src.serving.app.record_inference_metrics", return_value=None)
-@patch("src.serving.app.get_production_model")
-@patch("src.serving.app.fs_manager.get_online_features")
+@patch("src.serving.app.predict_with_fv")
 def test_fv_predict_success(
-    mock_get_online_features,
-    mock_get_production_model,
+    mock_predict_with_fv,
     _mock_record_metrics,
-    _mock_register_log,
 ):
-    mock_get_online_features.return_value = {"TransactionID": 1, "feature_a": 0.5}
-
-    executor = MagicMock()
-    executor.predict.return_value = np.array([1])
-    executor.predict_proba.return_value = np.array([[0.1, 0.9]])
-    mock_get_production_model.return_value = {"executor": executor, "version": "10"}
+    mock_predict_with_fv.return_value = (
+        np.array([1]),
+        0.9,
+        {"version": "10"},
+    )
 
     response = client.post("/fv/predict", params={"transaction_id": 1})
 
@@ -95,8 +88,8 @@ def test_fv_predict_success(
     assert body["model_version"] == "10"
 
 
-@patch("src.serving.app.fs_manager.get_online_features", side_effect=RuntimeError("offline store down"))
-def test_fv_predict_returns_500_on_error(_mock_get_online):
+@patch("src.serving.app.predict_with_fv", side_effect=RuntimeError("offline store down"))
+def test_fv_predict_returns_500_on_error(_mock):
     response = client.post("/fv/predict", params={"transaction_id": 1})
     assert response.status_code == 500
     assert "offline store down" in response.json()["detail"]

@@ -86,6 +86,6 @@ if __name__ == "__main__":
     print(f"💾 Sample {df.head()}.")
     lakeStore.save(df, output_delta, mode="overwrite")
     
-    print(f"✅ Dados prontos para o Pipeline!")
+    print("✅ Dados prontos para o Pipeline!")
     print(f"📊 Schema gerado: {list(df.columns[:10])}...")
     print(f"🚨 Target (isFraud) detectado: {df['isFraud'].sum()} casos.")

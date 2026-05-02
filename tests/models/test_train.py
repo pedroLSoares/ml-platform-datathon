@@ -123,21 +123,15 @@ class TestTrainAndLog:
             version_type="preview"
         )
 
-        # Verifica tags obrigatórias
-        expected_tag_calls = [
-            call("model_type", "classification"),
-            call("framework", "lightgbm"),
-            call("risk_level", "high"),
-            call("training_data_version", "1"),
-            call("version_type", "preview"),
-        ]
-        mock_mlflow.set_tags.assert_called_once_with({
-            "model_type": "classification",
-            "framework": "lightgbm",
-            "risk_level": "high",
-            "training_data_version": "1",
-            "version_type": "preview",
-        })
+        actual_tags = mock_mlflow.set_tags.call_args[0][0]
+        assert actual_tags["model_type"] == "classification"
+        assert actual_tags["framework"] == "lightgbm"
+        assert actual_tags["risk_level"] == "high"
+        assert actual_tags["training_data_version"] == "1"
+        assert actual_tags["version_type"] == "preview"
+        assert "owner" in actual_tags
+        assert "git_sha" in actual_tags
+        assert actual_tags["fairness_checked"] == "true"
 
     @patch('src.models.train.mlflow')
     @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch

@@ -1,7 +1,6 @@
 import logging
 from src.serving.dto.feature_view_request import FeatureViewRequest, FeatureField
 from feast.types import Float32, Int64, String, Bool
-from fastapi import HTTPException
 from src.features.feature_store import fs_manager
 from typing import List
 from feast import (
