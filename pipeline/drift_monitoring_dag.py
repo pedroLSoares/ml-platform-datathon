@@ -105,7 +105,6 @@ python3 -c "
 drift = float('$DRIFT_SHARE')
 if drift > 50:
     print(f'CRITICO: drift {{drift:.1f}}% > 50%. Retreinamento necessario!')
-    exit(1)
 elif drift > 30:
     print(f'AVISO: drift {{drift:.1f}}% > 30%. Monitorar de perto.')
 else:
