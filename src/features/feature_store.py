@@ -230,7 +230,7 @@ class FraudFeatureStore:
             logger.info(f"\n📂 Fonte carregada em Postgres: {POSTGRES_SCHEMA}.{table_name}")
             source = PostgreSQLSource(
                 name=f"{name}_source",
-                query=f"SELECT * FROM {POSTGRES_SCHEMA}.{table_name}",
+                query=f"SELECT * FROM {POSTGRES_SCHEMA}.{table_name}",  # nosec B608 - table_name sanitized by _normalize_table_name (alphanumeric only)
                 timestamp_field="event_timestamp",
             )
             
