@@ -12,11 +12,12 @@ from src.serving.dto.transform_request import DataTransformRequest
 from src.serving.schema import EXPECTED_COLUMNS
 from src.serving.handlers.model_handler import MODEL_MAP, MODEL_NAME, run_training_task
 from src.serving.handlers.feature_view_handler import handle_register_feature_view
-from src.monitoring.metrics import record_inference_metrics, inference_errors, get_metrics_text
+from src.monitoring.metrics import record_inference_metrics, inference_errors, get_metrics_text, record_ragas_metrics
 
 from src.jobs.sync_online_store import run_sync
 from src.models.predict import predict_with_fv, get_production_model
 from src.monitoring.llm_telemetry import AgentTelemetryCallback
+from src.monitoring.online_drift import run_online_drift_check
 
 
 
@@ -75,6 +76,54 @@ async def sync_dataset():
     """Endpoint para sincronização de dataset"""
     return run_sync()
 
+
+@app.post("/drift/check")
+async def drift_check(background_tasks: BackgroundTasks):
+    """Aciona verificação de drift online em background.
+
+    Carrega dados de referência e inferências recentes, calcula drift
+    com Evidently e publica métricas no Prometheus (visíveis no Grafana).
+    """
+    def _run():
+        try:
+            run_online_drift_check()
+        except Exception as e:
+            logger.error("Erro na verificação de drift: %s", e, exc_info=True)
+
+    background_tasks.add_task(_run)
+    return {"status": "initiated", "message": "Verificação de drift iniciada em background."}
+
+
+@app.post("/evaluation/ragas")
+async def ragas_evaluation(background_tasks: BackgroundTasks, max_pairs: int = 5):
+    """Aciona avaliação RAGAS do pipeline RAG em background.
+
+    Avalia o agente contra o golden set e publica os 4 scores no Prometheus
+    para visualização no Grafana. Use max_pairs para controlar o custo/tempo.
+
+    Args:
+        max_pairs: Número de pares do golden set a avaliar (default: 5).
+    """
+    def _run():
+        try:
+            from evaluation.ragas_eval import evaluate_rag_pipeline
+            import os
+            scores = evaluate_rag_pipeline(
+                golden_set_path="data/golden_set/eval_pairs.json",
+                output_path="data/evaluation/ragas_latest.json",
+                max_pairs=max_pairs,
+            )
+            record_ragas_metrics(scores)
+            logger.info("RAGAS scores registrados no Prometheus: %s", scores)
+        except Exception as e:
+            logger.error("Erro na avaliação RAGAS: %s", e, exc_info=True)
+
+    background_tasks.add_task(_run)
+    return {
+        "status": "initiated",
+        "message": f"Avaliação RAGAS iniciada em background ({max_pairs} pares).",
+        "metrics_endpoint": "/metrics",
+    }
 
 
 @app.post("/transform-dataset")
