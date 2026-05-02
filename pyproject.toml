@@ -37,6 +37,8 @@ dependencies = [
     "langchain-google-genai>=2.0.0",
     "faiss-cpu>=1.8.0",
     "langchain-classic>=1.0.4,<2.0.0",
+    "ragas>=0.1.0",
+    "datasets>=2.0.0",
 ]
 
 [tool.poetry.group.airflow.dependencies]
@@ -58,6 +60,10 @@ pytest-env = "^1.6.0"
 ruff = "^0.8.0"
 mypy = "^1.13.0"
 bandit = {extras = ["toml"], version = "^1.8.0"}
+
+[tool.poetry.group.eval.dependencies]
+ragas = ">=0.1.0"
+datasets = ">=2.0.0"
 
 [tool.pytest.ini_options]
 pythonpath = ["."]

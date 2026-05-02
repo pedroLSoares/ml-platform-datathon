@@ -1,9 +1,160 @@
 [
-    {
-        "query": "Analise a transa\u00e7\u00e3o 2987010. Por que ela foi marcada como fraude?",
-        "expected_output": "A transa\u00e7\u00e3o foi classificada como fraude devido ao uso de um navegador obsoleto (Chrome 62.0 for android) em dispositivo m\u00f3vel, associado ao ProductCD 'C' (Digital) com valor de $55.50, que est\u00e1 acima da m\u00e9dia para esta categoria.",
-        "contexts": [
-            "{'TransactionID': 2987010, 'isFraud': 1, 'TransactionAmt': 55.50, 'ProductCD': 'C', 'id_31': 'chrome 62.0 for android', 'DeviceType': 'mobile'}"
-        ]
-    }
+  {
+    "query": "O que caracteriza uma fraude Card-Not-Present (CNP) e quais sinais devo observar?",
+    "expected_answer": "Fraude CNP ocorre em transações online sem apresentação física do cartão. Os principais sinais são: TransactionAmt acima de $500, múltiplas tentativas em menos de 5 minutos, uso de domínio de email desconhecido (R_emaildomain) e padrão de dispositivo (DeviceInfo) não reconhecido. Recomenda-se verificar o histórico do dispositivo e o domínio de email para confirmar a suspeita.",
+    "contexts": [
+      "**Card-Not-Present (CNP) Fraud**\nFraude em transações online onde o cartão físico não é apresentado. Caracterizada por TransactionAmt elevado, múltiplas tentativas em curto período e uso de email temporário.\nSinais de risco: TransactionAmt > 500, múltiplas transações < 5min, R_emaildomain desconhecido\nRecomendação: Verificar padrão histórico do dispositivo (DeviceInfo) e domínio de email (R_emaildomain)."
+    ]
+  },
+  {
+    "query": "Como identificar um ataque de Account Takeover (ATO) nas features da transação?",
+    "expected_answer": "Um Account Takeover indica que uma conta legítima foi comprometida. Os indicadores são: novo DeviceInfo não registrado no histórico do usuário, dist1 acima de 100 (localização de envio incomum) e uso de browser desconhecido (id_31). A recomendação é comparar DeviceInfo e dist1 com o histórico do usuário e acionar autenticação step-up antes de autorizar a transação.",
+    "contexts": [
+      "**Account Takeover (ATO)**\nComprometimento de conta legítima. Sinais: login de localização incomum, mudança de dados cadastrais seguida de transação de alto valor, uso de dispositivo não reconhecido.\nSinais de risco: novo DeviceInfo, dist1 > 100 (distância incomum), id_31 browser desconhecido\nRecomendação: Comparar DeviceInfo e dist1 com histórico do usuário. Acionar autenticação step-up."
+    ]
+  },
+  {
+    "query": "O que é Friendly Fraud e como ele se manifesta no dataset IEEE-CIS?",
+    "expected_answer": "Friendly Fraud (ou Chargeback Fraud) ocorre quando um usuário legítimo realiza uma compra e depois contesta a cobrança indevidamente. No dataset IEEE-CIS, aparece principalmente em ProductCD=H (hotel) e ProductCD=W (compras online) com TransactionAmt acima de $200. Para identificar, verifique o histórico de chargebacks nas features C1 e C2. Transações suspeitas devem exigir confirmação dupla.",
+    "contexts": [
+      "**Friendly Fraud (Chargeback Fraud)**\nUsuário legítimo realiza compra e depois contesta a cobrança. Padrão frequente em ProductCD=H (hotel) e ProductCD=W (compras online).\nSinais de risco: ProductCD in [H, W], TransactionAmt > 200, histórico de chargebacks\nRecomendação: Verificar histórico de chargebacks via features C1 e C2. Solicitar confirmação dupla."
+    ]
+  },
+  {
+    "query": "Como detectar um ataque de Card Testing ou BIN Attack antes que cause dano em larga escala?",
+    "expected_answer": "Card Testing é identificado por microtransações de valor muito baixo (TransactionAmt < $5) com múltiplos cartões diferentes usando o mesmo DeviceInfo em sequência rápida. O atacante testa a validade dos cartões antes de usá-los em fraudes maiores. A mitigação requer monitorar o volume de microtransações por dispositivo em janelas de 1 hora e bloquear dispositivos com padrão anômalo.",
+    "contexts": [
+      "**Card Testing / BIN Attack**\nAtacante testa múltiplos cartões com transações de baixo valor para verificar validade antes de uso fraudulento em larga escala.\nSinais de risco: TransactionAmt < 5, múltiplos cartões em sequência, mesmo DeviceInfo\nRecomendação: Monitorar volume de microtransações por dispositivo em janela de 1 hora."
+    ]
+  },
+  {
+    "query": "O que significam as flags M1-M9 e quando uma transação deve ser bloqueada por causa delas?",
+    "expected_answer": "As features M1-M9 representam resultados de verificações de dados como endereço, nome, CVV e email. Cada flag pode ser 'T' (verdadeiro/verificado) ou 'F' (falso/falhou). As flags mais críticas são M4 (endereço), M6 e M8/M9 (identidade). Uma transação com 3 ou mais flags 'F' deve ser bloqueada automaticamente para revisão manual.",
+    "contexts": [
+      "**Indicadores de Match Flags (M1-M9)**\nAs features M1-M9 representam resultados de verificações de dados (endereço, nome, CVV, email). Múltiplas flags 'F' (falso) aumentam significativamente o risco.\nSinais de risco: M4=F (verificação de endereço falhou), M6=F, M8=F ou M9=F (identidade não verificada)\nRecomendação: Transações com 3 ou mais flags M=F devem ser bloqueadas para revisão manual."
+    ]
+  },
+  {
+    "query": "Como interpretar dist1 e dist2 no contexto de risco de fraude?",
+    "expected_answer": "dist1 representa a distância entre os endereços de cobrança e envio. Valores acima de 300 indicam envio para localização muito distante, frequentemente associado a fraude. dist2 reforça o risco quando presente com valor alto. A análise deve combinar dist1 com R_emaildomain e DeviceInfo para avaliação completa.",
+    "contexts": [
+      "**Features de Distância e Localização (dist1, dist2)**\ndist1 representa a distância entre endereços de cobrança e envio. Valores muito altos indicam envio para localização incomum, frequentemente associado a fraude.\nSinais de risco: dist1 > 300 (envio muito distante), dist2 presente com valor alto\nRecomendação: Combinar dist1 com análise de R_emaildomain e DeviceInfo para avaliar risco total."
+    ]
+  },
+  {
+    "query": "Quais são as métricas de performance esperadas para o modelo LightGBM de detecção de fraude?",
+    "expected_answer": "O modelo LightGBM usa AUC-ROC como métrica principal. Para dataset desbalanceado (3% fraude), AUPRC é mais informativa. Thresholds de alerta: AUC < 0.85 indica modelo degradado, PSI > 0.2 indica retreinamento necessário, Recall < 0.70 indica excesso de falsos negativos. Monitorar AUPRC quinzenalmente.",
+    "contexts": [
+      "**Métricas do Modelo LightGBM**\nO modelo usa LightGBM com AUC-ROC como métrica principal. Para datasets desbalanceados (3% fraude), AUPRC é mais informativa que AUC. F1-score balanceia falsos positivos e negativos.\nSinais de risco: AUC < 0.85: modelo degradado, Drift PSI > 0.2: retreinamento necessário, Recall < 0.70: muitos falsos negativos\nRecomendação: Monitorar AUPRC quinzenalmente. Retreinar quando PSI > 0.2 ou recall cair abaixo de 0.70."
+    ]
+  },
+  {
+    "query": "Como o valor da transação (TransactionAmt) influencia a pontuação de risco do modelo?",
+    "expected_answer": "TransactionAmt é um dos preditores mais fortes. Valores acima de $1000 elevam substancialmente o risco, especialmente acima de 3x a média histórica do cliente. Valores abaixo de $1 indicam possível Card Testing. Use C1 e C2 para contextualizar o perfil histórico do cliente.",
+    "contexts": [
+      "**Interpretação de TransactionAmt**\nO valor da transação (TransactionAmt) é um dos preditores mais fortes do modelo. Valores acima de 3x a média histórica do cliente aumentam substancialmente o risco.\nSinais de risco: TransactionAmt > 1000, TransactionAmt muito abaixo de 1 (card testing), variância alta em curto período\nRecomendação: Normalizar pelo perfil histórico do cliente. Usar C1 e C2 para contexto do padrão de compras."
+    ]
+  },
+  {
+    "query": "Uma transação tem TransactionAmt=$1200, 4 flags M com valor F e R_emaildomain='yopmail.com'. Qual o nível de risco?",
+    "expected_answer": "Risco CRÍTICO. TransactionAmt=$1200 ultrapassa o threshold de $1000. As 4 flags M=F superam o limite de 3 para bloqueio automático. yopmail.com é domínio de email temporário, sinal de CNP fraud. Bloqueio imediato e revisão manual são obrigatórios.",
+    "contexts": [
+      "**Indicadores de Match Flags (M1-M9)**\nAs features M1-M9 representam resultados de verificações de dados (endereço, nome, CVV, email). Múltiplas flags 'F' (falso) aumentam significativamente o risco.\nSinais de risco: M4=F (verificação de endereço falhou), M6=F, M8=F ou M9=F (identidade não verificada)\nRecomendação: Transações com 3 ou mais flags M=F devem ser bloqueadas para revisão manual.",
+      "**Card-Not-Present (CNP) Fraud**\nFraude em transações online onde o cartão físico não é apresentado. Caracterizada por TransactionAmt elevado, múltiplas tentativas em curto período e uso de email temporário.\nSinais de risco: TransactionAmt > 500, múltiplas transações < 5min, R_emaildomain desconhecido\nRecomendação: Verificar padrão histórico do dispositivo (DeviceInfo) e domínio de email (R_emaildomain)."
+    ]
+  },
+  {
+    "query": "Qual a diferença entre AUC-ROC e AUPRC para avaliação de modelos de fraude?",
+    "expected_answer": "Para datasets desbalanceados (3% fraude), AUPRC é mais informativa que AUC-ROC. O AUC-ROC pode ser otimista pois a classe majoritária domina o cálculo. AUPRC foca na classe positiva (fraude), sendo mais sensível à qualidade de detecção. Um modelo com AUC alto pode ter AUPRC baixo se errar sistematicamente nas fraudes.",
+    "contexts": [
+      "**Métricas do Modelo LightGBM**\nO modelo usa LightGBM com AUC-ROC como métrica principal. Para datasets desbalanceados (3% fraude), AUPRC é mais informativa que AUC. F1-score balanceia falsos positivos e negativos.\nSinais de risco: AUC < 0.85: modelo degradado, Drift PSI > 0.2: retreinamento necessário, Recall < 0.70: muitos falsos negativos\nRecomendação: Monitorar AUPRC quinzenalmente. Retreinar quando PSI > 0.2 ou recall cair abaixo de 0.70."
+    ]
+  },
+  {
+    "query": "O PSI está em 0.25 para as features do modelo. O que isso significa e o que devo fazer?",
+    "expected_answer": "PSI=0.25 está acima do threshold crítico de 0.2, indicando drift significativo. Os dados de produção diferem substancialmente dos dados de treinamento, comprometendo as predições. Ação imediata: retreinar o modelo com dados recentes. Enquanto isso, considere aumentar o threshold de alerta para reduzir falsos negativos.",
+    "contexts": [
+      "**Métricas do Modelo LightGBM**\nO modelo usa LightGBM com AUC-ROC como métrica principal. Para datasets desbalanceados (3% fraude), AUPRC é mais informativa que AUC. F1-score balanceia falsos positivos e negativos.\nSinais de risco: AUC < 0.85: modelo degradado, Drift PSI > 0.2: retreinamento necessário, Recall < 0.70: muitos falsos negativos\nRecomendação: Monitorar AUPRC quinzenalmente. Retreinar quando PSI > 0.2 ou recall cair abaixo de 0.70."
+    ]
+  },
+  {
+    "query": "50 transações de $0.50 a $2.00 do mesmo DeviceInfo em 30 minutos. Que padrão é esse?",
+    "expected_answer": "Este padrão caracteriza um ataque de Card Testing (BIN Attack). O atacante testa múltiplos cartões com microtransações (abaixo de $5) usando o mesmo dispositivo para verificar validade antes de fraudes de alto valor. Ação: bloquear o DeviceInfo imediatamente e investigar transações posteriores com os cartões testados.",
+    "contexts": [
+      "**Card Testing / BIN Attack**\nAtacante testa múltiplos cartões com transações de baixo valor para verificar validade antes de uso fraudulento em larga escala.\nSinais de risco: TransactionAmt < 5, múltiplos cartões em sequência, mesmo DeviceInfo\nRecomendação: Monitorar volume de microtransações por dispositivo em janela de 1 hora."
+    ]
+  },
+  {
+    "query": "Transação de hotel (ProductCD=H) com TransactionAmt=$350 contestada pelo cliente. Pode ser Friendly Fraud?",
+    "expected_answer": "Sim, há fortes indicadores de Friendly Fraud. ProductCD=H é uma das categorias mais frequentes para este padrão, e $350 está acima do threshold de $200. Verifique as features C1 e C2 para histórico de chargebacks. Padrão anterior confirma Friendly Fraud. Solicite documentação comprobatória e acione processo de disputa.",
+    "contexts": [
+      "**Friendly Fraud (Chargeback Fraud)**\nUsuário legítimo realiza compra e depois contesta a cobrança. Padrão frequente em ProductCD=H (hotel) e ProductCD=W (compras online).\nSinais de risco: ProductCD in [H, W], TransactionAmt > 200, histórico de chargebacks\nRecomendação: Verificar histórico de chargebacks via features C1 e C2. Solicitar confirmação dupla."
+    ]
+  },
+  {
+    "query": "Como o browser desconhecido em id_31 pode indicar Account Takeover?",
+    "expected_answer": "id_31 registra o browser da transação. Em um ATO, o fraudador usa browser diferente do histórico do usuário legítimo. Mudança súbita de browser combinada com novo DeviceInfo é forte indicativo de comprometimento. O risco aumenta com dist1 elevado. Recomenda-se acionar autenticação multifator imediatamente.",
+    "contexts": [
+      "**Account Takeover (ATO)**\nComprometimento de conta legítima. Sinais: login de localização incomum, mudança de dados cadastrais seguida de transação de alto valor, uso de dispositivo não reconhecido.\nSinais de risco: novo DeviceInfo, dist1 > 100 (distância incomum), id_31 browser desconhecido\nRecomendação: Comparar DeviceInfo e dist1 com histórico do usuário. Acionar autenticação step-up."
+    ]
+  },
+  {
+    "query": "Transação com dist1=450 e TransactionAmt=$800. Como avaliar o risco combinado?",
+    "expected_answer": "Risco muito alto. dist1=450 está muito acima do threshold crítico de 300, indicando envio extremamente distante. TransactionAmt=$800 é elevado. A combinação justifica revisão manual urgente. Se houver flags M=F adicionais ou R_emaildomain suspeito, bloqueio imediato é recomendado.",
+    "contexts": [
+      "**Features de Distância e Localização (dist1, dist2)**\ndist1 representa a distância entre endereços de cobrança e envio. Valores muito altos indicam envio para localização incomum, frequentemente associado a fraude.\nSinais de risco: dist1 > 300 (envio muito distante), dist2 presente com valor alto\nRecomendação: Combinar dist1 com análise de R_emaildomain e DeviceInfo para avaliar risco total.",
+      "**Interpretação de TransactionAmt**\nO valor da transação (TransactionAmt) é um dos preditores mais fortes do modelo. Valores acima de 3x a média histórica do cliente aumentam substancialmente o risco.\nSinais de risco: TransactionAmt > 1000, TransactionAmt muito abaixo de 1 (card testing), variância alta em curto período\nRecomendação: Normalizar pelo perfil histórico do cliente. Usar C1 e C2 para contexto do padrão de compras."
+    ]
+  },
+  {
+    "query": "Quando devo retreinar o modelo de detecção de fraude?",
+    "expected_answer": "O modelo deve ser retreinado quando: PSI > 0.2 (drift significativo), Recall < 0.70 (muitos falsos negativos) ou AUC < 0.85 (degradação geral). O monitoramento deve ser quinzenal. Retreinamento também é recomendado após identificação de novas técnicas de ataque no setor financeiro.",
+    "contexts": [
+      "**Métricas do Modelo LightGBM**\nO modelo usa LightGBM com AUC-ROC como métrica principal. Para datasets desbalanceados (3% fraude), AUPRC é mais informativa que AUC. F1-score balanceia falsos positivos e negativos.\nSinais de risco: AUC < 0.85: modelo degradado, Drift PSI > 0.2: retreinamento necessário, Recall < 0.70: muitos falsos negativos\nRecomendação: Monitorar AUPRC quinzenalmente. Retreinar quando PSI > 0.2 ou recall cair abaixo de 0.70."
+    ]
+  },
+  {
+    "query": "Transação online com email 'usuario@yopmail.com'. Qual o risco associado ao R_emaildomain?",
+    "expected_answer": "yopmail.com é um domínio de email temporário descartável, forte sinal de fraude CNP. Emails temporários contornam verificações de identidade. Este R_emaildomain deve ser tratado como suspeito. Combinado com TransactionAmt elevado ou múltiplas tentativas recentes, aumenta significativamente o risco. Solicite autenticação adicional.",
+    "contexts": [
+      "**Card-Not-Present (CNP) Fraud**\nFraude em transações online onde o cartão físico não é apresentado. Caracterizada por TransactionAmt elevado, múltiplas tentativas em curto período e uso de email temporário.\nSinais de risco: TransactionAmt > 500, múltiplas transações < 5min, R_emaildomain desconhecido\nRecomendação: Verificar padrão histórico do dispositivo (DeviceInfo) e domínio de email (R_emaildomain)."
+    ]
+  },
+  {
+    "query": "Como as features C1 e C2 ajudam na análise de risco de chargeback?",
+    "expected_answer": "C1 e C2 capturam o histórico de comportamento do portador do cartão. Para Friendly Fraud, C1 pode indicar número de endereços associados e C2 o histórico de chargebacks. Valores elevados em transações de ProductCD=H ou W são fortes preditores de Friendly Fraud. Padrão histórico confirmado justifica exigir confirmação dupla.",
+    "contexts": [
+      "**Friendly Fraud (Chargeback Fraud)**\nUsuário legítimo realiza compra e depois contesta a cobrança. Padrão frequente em ProductCD=H (hotel) e ProductCD=W (compras online).\nSinais de risco: ProductCD in [H, W], TransactionAmt > 200, histórico de chargebacks\nRecomendação: Verificar histórico de chargebacks via features C1 e C2. Solicitar confirmação dupla."
+    ]
+  },
+  {
+    "query": "Quais padrões de fraude são mais comuns em transações de e-commerce?",
+    "expected_answer": "Em e-commerce, os padrões mais comuns são: CNP Fraud com emails temporários e múltiplas tentativas rápidas; Card Testing com microtransações para validar cartões roubados; e Friendly Fraud em ProductCD=W. Sinais chave: R_emaildomain suspeito, TransactionAmt anômalo, novo DeviceInfo e dist1 elevado.",
+    "contexts": [
+      "**Card-Not-Present (CNP) Fraud**\nFraude em transações online onde o cartão físico não é apresentado. Caracterizada por TransactionAmt elevado, múltiplas tentativas em curto período e uso de email temporário.\nSinais de risco: TransactionAmt > 500, múltiplas transações < 5min, R_emaildomain desconhecido\nRecomendação: Verificar padrão histórico do dispositivo (DeviceInfo) e domínio de email (R_emaildomain).",
+      "**Card Testing / BIN Attack**\nAtacante testa múltiplos cartões com transações de baixo valor para verificar validade antes de uso fraudulento em larga escala.\nSinais de risco: TransactionAmt < 5, múltiplos cartões em sequência, mesmo DeviceInfo\nRecomendação: Monitorar volume de microtransações por dispositivo em janela de 1 hora."
+    ]
+  },
+  {
+    "query": "M4=F e M6=F em uma transação de $600. Devo bloquear automaticamente?",
+    "expected_answer": "Com 2 flags M=F, está abaixo do threshold de 3 para bloqueio automático. Porém, com TransactionAmt=$600, o risco é elevado e recomenda-se revisão manual urgente. Verifique sinais adicionais como DeviceInfo, R_emaildomain e dist1. Se um ou mais sinais adicionais estiverem presentes, bloqueio preventivo é justificado.",
+    "contexts": [
+      "**Indicadores de Match Flags (M1-M9)**\nAs features M1-M9 representam resultados de verificações de dados (endereço, nome, CVV, email). Múltiplas flags 'F' (falso) aumentam significativamente o risco.\nSinais de risco: M4=F (verificação de endereço falhou), M6=F, M8=F ou M9=F (identidade não verificada)\nRecomendação: Transações com 3 ou mais flags M=F devem ser bloqueadas para revisão manual."
+    ]
+  },
+  {
+    "query": "Por que o Recall é mais importante que a Precisão para detecção de fraude?",
+    "expected_answer": "Um falso negativo (fraude não detectada) tem custo muito maior que um falso positivo (transação legítima bloqueada). Falso negativo representa prejuízo financeiro real. Por isso Recall é priorizado com threshold mínimo de 0.70. F1-score equilibra ambas as métricas para comparação de modelos, mas o monitoramento operacional foca em Recall e AUPRC.",
+    "contexts": [
+      "**Métricas do Modelo LightGBM**\nO modelo usa LightGBM com AUC-ROC como métrica principal. Para datasets desbalanceados (3% fraude), AUPRC é mais informativa que AUC. F1-score balanceia falsos positivos e negativos.\nSinais de risco: AUC < 0.85: modelo degradado, Drift PSI > 0.2: retreinamento necessário, Recall < 0.70: muitos falsos negativos\nRecomendação: Monitorar AUPRC quinzenalmente. Retreinar quando PSI > 0.2 ou recall cair abaixo de 0.70."
+    ]
+  },
+  {
+    "query": "Novo DeviceInfo combinado com dist1=150 em uma transação de $900. Como tratar?",
+    "expected_answer": "Forte sinal de Account Takeover. dist1=150 ultrapassa o threshold de 100 e novo DeviceInfo indica sessão não habitual. Com TransactionAmt=$900 o risco é crítico. Acionar autenticação step-up imediatamente. Se não confirmar identidade, suspender a transação.",
+    "contexts": [
+      "**Account Takeover (ATO)**\nComprometimento de conta legítima. Sinais: login de localização incomum, mudança de dados cadastrais seguida de transação de alto valor, uso de dispositivo não reconhecido.\nSinais de risco: novo DeviceInfo, dist1 > 100 (distância incomum), id_31 browser desconhecido\nRecomendação: Comparar DeviceInfo e dist1 com histórico do usuário. Acionar autenticação step-up.",
+      "**Features de Distância e Localização (dist1, dist2)**\ndist1 representa a distância entre endereços de cobrança e envio. Valores muito altos indicam envio para localização incomum, frequentemente associado a fraude.\nSinais de risco: dist1 > 300 (envio muito distante), dist2 presente com valor alto\nRecomendação: Combinar dist1 com análise de R_emaildomain e DeviceInfo para avaliar risco total."
+    ]
+  }
 ]

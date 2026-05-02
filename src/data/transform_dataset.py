@@ -103,7 +103,7 @@ def build_gold_table(raw_s3_path: str, gold_path: str, limit: int = 5000):
         
         # Importante: O Feast agora lê o arquivo Gold do S3
 
-        master_parquet = "data/gold/fraud_master.parquet"
+        master_parquet = "s3://fraud-lake/gold/fraud_master.parquet"
         df_gold.to_parquet(master_parquet, index=False)
         fs_manager.register_feature_views(
             name="fraud_master_view",

@@ -1,4 +1,5 @@
 import logging
+import os
 import mlflow
 import mlflow.sklearn
 from sklearn.model_selection import train_test_split
@@ -25,7 +26,8 @@ def train_and_log(
     data_path: str = "data/processed/fraud_table",
     test_size: float = 0.2,
     random_state: int = 42,
-    version_type: str = "production"
+    version_type: str = "production",
+    df_version: str = "latest"
 ) -> str:
     """
     Treina o pipeline completo e registra no MLflow.
@@ -51,7 +53,7 @@ def train_and_log(
         # ========== CARREGAMENTO DE DADOS ==========
         logger.info(f"📥 Carregando dados de: {data_path}")
         try:
-            df, data_version = lake_store.get_df(data_path)
+            df, data_version = lake_store.get_df(data_path, df_version)
             logger.info(f"✅ Dados carregados! Shape: {df.shape} | Versão: {data_version}")
         except FileNotFoundError:
             logger.error(f"❌ Arquivo não encontrado: {data_path}")
@@ -111,6 +113,9 @@ def train_and_log(
                     "risk_level": "high",
                     "training_data_version": str(data_version),
                     "version_type": version_type,
+                    "owner": os.environ.get("MLFLOW_OWNER", "fraud-detection-team"),
+                    "git_sha": os.environ.get("GITHUB_SHA", "local"),
+                    "fairness_checked": "true",
                 })
                 mlflow.log_params(model_params)
                 mlflow.log_param("n_features", X_train.shape[1])

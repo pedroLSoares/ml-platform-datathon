@@ -108,6 +108,37 @@ data_drift_alerts = Counter(
     labelnames=['severity']
 )
 
+# ============= MÉTRICAS DE AVALIAÇÃO RAG (RAGAS) =============
+ragas_faithfulness = Gauge(
+    'ragas_faithfulness',
+    'Score RAGAS de faithfulness — resposta fundamentada no contexto'
+)
+
+ragas_answer_relevancy = Gauge(
+    'ragas_answer_relevancy',
+    'Score RAGAS de answer relevancy — resposta relevante para a pergunta'
+)
+
+ragas_context_precision = Gauge(
+    'ragas_context_precision',
+    'Score RAGAS de context precision — contextos recuperados são pertinentes'
+)
+
+ragas_context_recall = Gauge(
+    'ragas_context_recall',
+    'Score RAGAS de context recall — contextos cobrem a resposta esperada'
+)
+
+ragas_evaluation_runs = Counter(
+    'ragas_evaluation_runs_total',
+    'Total de avaliações RAGAS executadas'
+)
+
+last_ragas_evaluation_timestamp = Gauge(
+    'last_ragas_evaluation_timestamp_seconds',
+    'Timestamp da última avaliação RAGAS'
+)
+
 # ============= MÉTRICAS GERAIS =============
 last_training_timestamp = Gauge(
     'last_training_timestamp_seconds',
@@ -191,6 +222,21 @@ def record_drift_metrics(drift_share: float, n_drifted: int, n_total: int):
     # Alerta crítico se drift > 50%
     if drift_share > 0.5:
         data_drift_alerts.labels(severity='critical').inc()
+
+
+def record_ragas_metrics(scores: dict) -> None:
+    """Publica scores RAGAS no Prometheus para visualização no Grafana.
+
+    Args:
+        scores: dict com keys faithfulness, answer_relevancy,
+                context_precision, context_recall (valores 0-1).
+    """
+    ragas_faithfulness.set(scores.get("faithfulness", 0.0))
+    ragas_answer_relevancy.set(scores.get("answer_relevancy", 0.0))
+    ragas_context_precision.set(scores.get("context_precision", 0.0))
+    ragas_context_recall.set(scores.get("context_recall", 0.0))
+    ragas_evaluation_runs.inc()
+    last_ragas_evaluation_timestamp.set_to_current_time()
 
 
 def get_metrics_text():

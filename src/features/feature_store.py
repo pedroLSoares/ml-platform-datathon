@@ -82,7 +82,7 @@ class FraudFeatureStore:
                 "sslmode": "disable",
             }
         )
-        online_store_config = {"type": "sqlite", "path": ONLINE_STORE_PATH}
+        online_store_config = {"type": "sqlite", "path": ONLINE_STORE_PATH} if _IS_TEST else offline_store_config
 
         repo_config = RepoConfig(
             project="fraud_detection_platform",
@@ -345,22 +345,4 @@ class FraudFeatureStore:
         logger.info(f"🚀 Materializando de {effective_start} até {end_date}")
         self.store.materialize(effective_start, end_date)
 
-class _LazyFraudFeatureStore:
-    """Proxy lazy: adia a inicialização do FraudFeatureStore para o primeiro acesso.
-
-    Isso evita conexões com S3/PostgreSQL no import, permitindo que testes
-    façam mock dos métodos sem precisar de infraestrutura real.
-    """
-
-    _instance: "FraudFeatureStore | None" = None
-
-    def _get(self) -> "FraudFeatureStore":
-        if self._instance is None:
-            self._instance = FraudFeatureStore()
-        return self._instance
-
-    def __getattr__(self, name: str):
-        return getattr(self._get(), name)
-
-
-fs_manager = _LazyFraudFeatureStore()
+fs_manager = FraudFeatureStore()
