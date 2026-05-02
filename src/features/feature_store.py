@@ -345,5 +345,4 @@ class FraudFeatureStore:
         logger.info(f"🚀 Materializando de {effective_start} até {end_date}")
         self.store.materialize(effective_start, end_date)
 
-
 fs_manager = FraudFeatureStore()
