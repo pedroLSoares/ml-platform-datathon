@@ -5,7 +5,7 @@ from fastapi.responses import PlainTextResponse
 from pathlib import Path
 import pandas as pd
 import time
-from src.data.lake_store import lake_store
+
 from src.data.transform_dataset import build_gold_table
 from src.features.feature_store import fs_manager
 from src.serving.dto.train_request import TrainRequest
@@ -13,41 +13,34 @@ from src.serving.dto.predict_request import PredictRequest
 from src.serving.dto.feature_view_request import FeatureViewRequest
 from src.serving.dto.transform_request import DataTransformRequest
 from src.serving.schema import EXPECTED_COLUMNS
-from src.serving.handlers.model_handler import MODEL_MAP, MODEL_NAME, run_training_task, get_production_model
+from src.serving.handlers.model_handler import MODEL_MAP, MODEL_NAME, run_training_task
 from src.serving.handlers.feature_view_handler import handle_register_feature_view
 from src.monitoring.metrics import record_inference_metrics, inference_errors, get_metrics_text
-from datetime import datetime
+
 from src.jobs.sync_online_store import run_sync
+from src.models.predict import predict_with_fv, get_production_model
 
 
 
 from pydantic import BaseModel
-# from src.agent.react_agent import get_fraud_agent
-# from src.security.guardrails import InputGuardrail, OutputGuardrail
+from src.agent.react_agent import get_fraud_agent
+from src.security.guardrails import InputGuardrail, OutputGuardrail
 
 app = FastAPI(title="Fraud Detection ML Platform")
 
-# _input_guardrail = InputGuardrail()
-# _output_guardrail = OutputGuardrail()
+_input_guardrail = InputGuardrail()
+_output_guardrail = OutputGuardrail()
 
 
 class AgentRequest(BaseModel):
     message: str
-    model: str = "gemini-2.0-flash"
+    model: str = "gemini-2.5-flash-lite"
 
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path("data/uploads")
 UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 
-def _register_inference_log(df_inference: pd.DataFrame, prediction: int, probability: float, model_version: str):
-    """Persiste payload e resultado de inferência na camada de monitoramento."""
-    df_log = df_inference.copy()
-    df_log["prediction"] = int(prediction[0])
-    df_log["probability"] = float(probability[0])
-    df_log["model_version"] = model_version
-    df_log["inference_timestamp"] = datetime.now()
 
-    lake_store.save(df_log, "monitoring/inference_logs", mode="append", schema_mode="merge")
 
 
 @app.get("/ping")
@@ -174,48 +167,24 @@ async def predict(transaction_id: int):
     """Realiza inferência online consultando features no Feast."""
     start_time = time.time()
     try:
-        features = fs_manager.get_online_features(
-            view_name="fraud_master_view", 
-            transaction_id=transaction_id
-        )
 
-        df_inference = pd.DataFrame([features])
-        null_columns = df_inference.columns[df_inference.isnull().all()]
-        if not null_columns.empty:
-            logger.warning(f"Colunas com todos os valores nulos em df_inference: {list(null_columns)}")
+        prediction, probability, model_bundle = predict_with_fv(transaction_id)
 
-            
-        for col in df_inference.columns:
-            if df_inference[col].dtype == 'float64':
-                df_inference[col] = df_inference[col].astype('float32')
-            elif df_inference[col].dtype == 'int64':
-                 df_inference[col] = df_inference[col].astype('int32')
-
-        model_bundle = get_production_model("latest")
-        executor = model_bundle["executor"]
-        
-        X = df_inference.drop(columns=['TransactionID', 'event_timestamp'], errors='ignore')
-        
-        prediction = executor.predict(X)
-        probability = executor.predict_proba(X)[:, 1]
         
         inference_time = time.time() - start_time
         
         # Registrar métricas Prometheus
         record_inference_metrics(
             duration=inference_time,
-            fraud_prob=float(probability[0]),
+            fraud_prob=probability,
             prediction=int(prediction[0]),
             model_version=str(model_bundle["version"])
         )
 
-        # TODO: Make async
-        _register_inference_log(df_inference, prediction, probability, str(model_bundle["version"]))
-
         return {
             "transaction_id": transaction_id,
             "is_fraud": int(prediction[0]),
-            "fraud_probability": round(float(probability[0]), 4),
+            "fraud_probability": round(probability, 4),
             "model_version": model_bundle["version"],
             "inference_time_ms": round(inference_time * 1000, 2)
         }
@@ -254,29 +223,29 @@ async def predict(req: PredictRequest):
 
 
 
-# @app.post("/agent/chat")
-# async def agent_chat(req: AgentRequest):
-#     """Endpoint do agente ReAct para análise de fraude em linguagem natural.
+@app.post("/agent/chat")
+async def agent_chat(req: AgentRequest):
+    """Endpoint do agente ReAct para análise de fraude em linguagem natural.
 
-#     O agente usa 4 tools: predict_fraud, get_transaction_features,
-#     search_fraud_patterns e get_model_performance.
-#     """
-#     valid, reason = _input_guardrail.validate(req.message)
-#     if not valid:
-#         raise HTTPException(status_code=400, detail=reason)
+    O agente usa 4 tools: predict_fraud, get_transaction_features,
+    search_fraud_patterns e get_model_performance.
+    """
+    valid, reason = _input_guardrail.validate(req.message)
+    if not valid:
+        raise HTTPException(status_code=400, detail=reason)
 
-#     try:
-#         agent = get_fraud_agent(model_name=req.model)
-#         result = agent.invoke({"input": req.message})
-#         answer = _output_guardrail.sanitize(result["output"])
-#         steps = [
-#             {"action": s[0].tool, "input": s[0].tool_input, "observation": s[1]}
-#             for s in result.get("intermediate_steps", [])
-#         ]
-#         return {"answer": answer, "steps": steps}
-#     except Exception as e:
-#         logger.error("Erro no agente: %s", e)
-#         raise HTTPException(status_code=500, detail=f"Erro no agente: {e}")
+    try:
+        agent = get_fraud_agent(model_name=req.model)
+        result = agent.invoke({"input": req.message})
+        answer = _output_guardrail.sanitize(result["output"])
+        steps = [
+            {"action": s[0].tool, "input": s[0].tool_input, "observation": s[1]}
+            for s in result.get("intermediate_steps", [])
+        ]
+        return {"answer": answer, "steps": steps}
+    except Exception as e:
+        logger.error("Erro no agente: %s", e)
+        raise HTTPException(status_code=500, detail=f"Erro no agente: {e}")
 
 
 if __name__ == "__main__":

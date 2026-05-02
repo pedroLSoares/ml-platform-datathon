@@ -45,6 +45,7 @@ services:
     volumes:
       - .:/opt/airflow/src
       - ./pipeline:/opt/airflow/dags
+      - logs:/opt/airflow/logs
   airflow-init:
     <<: *airflow-common
     container_name: airflow_init
@@ -57,7 +58,6 @@ services:
         export _AIRFLOW_WWW_USER_USERNAME=admin
         export _AIRFLOW_WWW_USER_PASSWORD=admin
         mkdir -p /opt/airflow/{logs,dags,plugins,config}
-        chown -R "50000:0" /opt/airflow/
         /entrypoint airflow version
     user: "0:0"
     depends_on:
@@ -273,6 +273,10 @@ services:
       - POSTGRES_USER=feast
       - POSTGRES_PASSWORD=feast
       - POSTGRES_SCHEMA=public
+      - MLFLOW_TRACKING_URI=http://mlflow_server:5000
+      - GOOGLE_API_KEY=${GOOGLE_API_KEY}
+      - GEMINI_MODEL=${GEMINI_MODEL:-gemini-2.0-flash-lite}
+      - GEMINI_EMBEDDING_MODEL=${GEMINI_EMBEDDING_MODEL:-models/gemini-embedding-exp-03-07}
     volumes:
       - .:/app
       - /app/__pycache__
@@ -283,5 +287,5 @@ services:
       - mlflow
 volumes:
   airflow_postgres_data:
-  logs: # Definir volume para logs
+  logs:
   feast_postgres_data:
