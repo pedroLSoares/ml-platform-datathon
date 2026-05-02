@@ -77,17 +77,18 @@ class TestAgentTelemetryCallbackEvents:
 
     def test_on_chain_end_sets_output_chars(self):
         self.cb._start_time = 1.0
-        with patch("src.monitoring.llm_telemetry.mlflow"):
+        with patch.object(self.cb, "_log_to_mlflow"):
             self.cb.on_chain_end({"output": "final answer"})
         assert self.cb._output_chars == len("final answer")
 
-    def test_on_chain_error_calls_log_with_error_true(self):
+    def test_on_chain_error_calls_log_with_error_flag(self):
         self.cb._start_time = 1.0
-        with patch("src.monitoring.llm_telemetry.mlflow") as mock_mlflow:
-            mock_mlflow.start_run.return_value.__enter__ = lambda s: s
-            mock_mlflow.start_run.return_value.__exit__ = MagicMock(return_value=False)
+        with patch.object(self.cb, "_log_to_mlflow") as mock_log:
             self.cb.on_chain_error(ValueError("boom"))
-        # Should not raise — telemetry never breaks the main flow
+        mock_log.assert_called_once()
+        _, kwargs = mock_log.call_args
+        assert kwargs["error"] is True
+        assert kwargs["error_type"] == "ValueError"
 
 
 class TestLogToMlflow:
