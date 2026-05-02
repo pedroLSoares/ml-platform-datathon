@@ -1,7 +1,6 @@
 import logging
 import mlflow
 import mlflow.sklearn
-from deltalake import DeltaTable
 from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.metrics import (
@@ -10,7 +9,6 @@ from sklearn.metrics import (
 )
 from mlflow.models.signature import infer_signature
 import time
-from lightgbm import LGBMClassifier
 from src.features.feature_engineering import IEEEFeatureTransformer
 from src.monitoring.metrics import record_training_metrics, training_errors
 from src.data.lake_store import lake_store

@@ -1,0 +1,27 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+# Dependências mínimas de sistema
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Instala apenas o essencial para exportar métricas
+# Isso evita o tempo de resolução do Poetry para a stack de ML
+RUN pip install --no-cache-dir \
+    prometheus-client \
+    evidently \
+    deltalake \
+    boto3 \
+    s3fs \
+    python-dotenv
+
+# Copia apenas o necessário para o monitoramento
+COPY src/monitoring ./src/monitoring
+COPY .env .
+
+# Garante que o Python encontre o módulo src
+ENV PYTHONPATH="/app:${PYTHONPATH}"
+
+CMD ["python", "-m", "src.monitoring.metrics_exporter"]

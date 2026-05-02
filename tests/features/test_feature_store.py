@@ -43,11 +43,12 @@ def test_ensure_parquet_converts_csv_and_adds_event_timestamp(tmp_path):
     assert Path(output).exists()
 
 
-@patch("src.features.feature_store.FileSource")
+@patch("src.features.feature_store.PostgreSQLSource")
 @patch("src.features.feature_store.FeatureView")
-def test_register_feature_views_calls_apply_and_returns_true(_mock_feature_view, _mock_file_source):
+def test_register_feature_views_calls_apply_and_returns_true(_mock_feature_view, _mock_pg_source):
     fs = _new_feature_store_with_mocked_backend()
     fs._ensure_parquet = MagicMock(return_value="/tmp/mock.parquet")
+    fs._load_source_to_postgres = MagicMock(return_value="fv_fraud_view")
     fs.store.list_feature_views.return_value = []
 
     result = fs.register_feature_views(

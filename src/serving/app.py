@@ -21,7 +21,19 @@ from src.jobs.sync_online_store import run_sync
 
 
 
+from pydantic import BaseModel
+# from src.agent.react_agent import get_fraud_agent
+# from src.security.guardrails import InputGuardrail, OutputGuardrail
+
 app = FastAPI(title="Fraud Detection ML Platform")
+
+# _input_guardrail = InputGuardrail()
+# _output_guardrail = OutputGuardrail()
+
+
+class AgentRequest(BaseModel):
+    message: str
+    model: str = "gemini-2.0-flash"
 
 logger = logging.getLogger(__name__)
 UPLOAD_DIR = Path("data/uploads")
@@ -240,6 +252,31 @@ async def predict(req: PredictRequest):
         logger.error(f"Erro na predição: {str(e)}")
         raise HTTPException(status_code=500, detail="Erro ao processar predição.")
 
+
+
+# @app.post("/agent/chat")
+# async def agent_chat(req: AgentRequest):
+#     """Endpoint do agente ReAct para análise de fraude em linguagem natural.
+
+#     O agente usa 4 tools: predict_fraud, get_transaction_features,
+#     search_fraud_patterns e get_model_performance.
+#     """
+#     valid, reason = _input_guardrail.validate(req.message)
+#     if not valid:
+#         raise HTTPException(status_code=400, detail=reason)
+
+#     try:
+#         agent = get_fraud_agent(model_name=req.model)
+#         result = agent.invoke({"input": req.message})
+#         answer = _output_guardrail.sanitize(result["output"])
+#         steps = [
+#             {"action": s[0].tool, "input": s[0].tool_input, "observation": s[1]}
+#             for s in result.get("intermediate_steps", [])
+#         ]
+#         return {"answer": answer, "steps": steps}
+#     except Exception as e:
+#         logger.error("Erro no agente: %s", e)
+#         raise HTTPException(status_code=500, detail=f"Erro no agente: {e}")
 
 
 if __name__ == "__main__":
