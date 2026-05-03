@@ -81,6 +81,43 @@ Avaliadas no conjunto de teste (20% holdout, estratificado):
 
 ---
 
+## Impacto de Negócio e ROI
+
+### Contexto de Custo Assimétrico
+
+A detecção de fraude opera com custos fundamentalmente assimétricos:
+
+| Tipo de erro | Consequência 
+|---|---|---|
+| **Falso negativo** (fraude não detectada) | Prejuízo financeiro direto ao emissor/lojista + custo de chargeback + dano reputacional |
+| **Falso positivo** (legítima bloqueada) | Fricção com cliente, possível abandono de compra |
+
+Razão de custo FN/FP estimada: **≈ 26×** — justifica diretamente o `scale_pos_weight=36` e a priorização de Recall sobre Precision.
+
+### Segmentação de Risco por Produto (dados do EDA)
+
+| Segmento | Taxa de Fraude | Impacto |
+|---|---|---|
+| ProductCD = C (Digital/Cloud) | **10.4%** (4× a média) | Maior concentração de perdas; ticket médio fraudulento 34% acima do legítimo |
+| ProductCD = H (Hotel) | ~2.3% | Frequente em Friendly Fraud; alto volume de chargebacks |
+| ProductCD = W (Web) | ~1.8% | Frequente em Friendly Fraud |
+| Cartão de crédito vs. débito | Crédito **5× mais arriscado** | Maior exposição em produtos de alto valor |
+| Dispositivo mobile vs. desktop | Mobile **2× mais arriscado** | Indica uso de dispositivos emulados/desatualizados |
+
+### KPIs de Produção
+
+| KPI | Threshold mínimo | Alerta |
+|---|---|---|
+| **Recall** (taxa de detecção de fraude) | ≥ 70% | < 0.70 → retreinamento obrigatório |
+| **False Positive Rate** | ≤ 5% das transações legítimas | > 5% → impacto na experiência do cliente |
+| **Latência de inferência** | ≤ 500ms (p99) | > 1s → risco de timeout em checkout |
+| **Disponibilidade da API** | ≥ 99.5% | Monitorado via Prometheus + Grafana |
+
+
+> Estes valores são estimativas baseadas na distribuição do dataset IEEE-CIS. Valores reais dependem do volume de transações da instituição financeira cliente.
+
+---
+
 ## Lineage e Reprodutibilidade
 
 | Campo | Rastreabilidade |
