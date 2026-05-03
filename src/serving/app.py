@@ -18,6 +18,7 @@ from src.jobs.sync_online_store import run_sync
 from src.models.predict import predict_with_fv, get_production_model
 from src.monitoring.llm_telemetry import AgentTelemetryCallback
 from src.monitoring.online_drift import run_online_drift_check
+from src.data.lake_store import lake_store
 
 
 
@@ -207,6 +208,12 @@ async def train_model(req: TrainRequest, background_tasks: BackgroundTasks):
         "dataset_version": req.data_version,
         "model": req.model_type
     }
+
+@app.get("/datasets/versions")
+async def get_dataset_versions():
+    """Retorna as versões dos datasets disponíveis"""
+    return lake_store.get_dataset_versions()
+
 
 @app.post("/fv/predict")
 async def predictWithFv(transaction_id: int):

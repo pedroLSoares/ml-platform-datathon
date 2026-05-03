@@ -54,4 +54,3 @@ def handle_register_feature_view(req: FeatureViewRequest):
         entities=[entity],
         online=True
     )
-
