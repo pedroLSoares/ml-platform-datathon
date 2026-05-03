@@ -96,7 +96,9 @@ def test_fv_predict_returns_500_on_error(_mock):
 
 
 @patch("src.serving.app.get_production_model", return_value={"executor": MagicMock(), "version": "1"})
-def test_predict_endpoint_returns_500_for_current_bug(_mock_model):
-    # O endpoint /predict usa df_input não definido; este teste garante cobertura do branch de erro.
+def test_predict_endpoint_returns_400_for_missing_columns(_mock_model):
+    # O bug de df_input não definido foi corrigido. Agora o endpoint valida
+    # as colunas obrigatórias e retorna 400 quando estão ausentes.
     response = client.post("/predict", json={"features": [{"f1": 1}], "model_version": "latest"})
-    assert response.status_code == 500
+    assert response.status_code == 400
+    assert "ausentes" in response.json()["detail"].lower() or "missing" in response.json()["detail"].lower()
