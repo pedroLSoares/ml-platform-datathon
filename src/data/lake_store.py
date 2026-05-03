@@ -85,6 +85,17 @@ class LakeStore:
             logger.exception(f"Erro ao recuperar dados do Lake Store: {str(e)}")
             raise e
 
+    def get_dataset_versions(self):
+        final_path = self._build_path("data/processed/fraud_table")
+        history = DeltaTable(final_path).history()
+        return [
+        {
+            "timestamp": h["timestamp"], 
+            "version": h["version"]
+        } 
+        for h in history
+    ]
+
 lake_store = LakeStore(
     storage_path="s3://fraud-lake"
 )

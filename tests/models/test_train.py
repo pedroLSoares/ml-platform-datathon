@@ -1,5 +1,5 @@
 # tests/models/test_train.py
-from unittest.mock import MagicMock, patch, call
+from unittest.mock import MagicMock, patch
 
 import pandas as pd
 import pytest
@@ -84,16 +84,14 @@ class TestTrainAndLog:
             version_type="preview"
         )
 
-        # Verifica log de parâmetros do modelo
-        mock_mlflow.log_params.assert_called_once_with(model_params)
-
-        # Verifica outros parâmetros logados
-        expected_calls = [
-            call("n_features", 1),  # Apenas feature1
-            call("test_size", 0.3),
-            call("random_state", 123),
-        ]
-        mock_mlflow.log_param.assert_has_calls(expected_calls, any_order=True)
+        # log_params é chamado uma vez com model_params + n_features + test_size + random_state
+        mock_mlflow.log_params.assert_called_once()
+        logged = mock_mlflow.log_params.call_args[0][0]
+        assert logged["n_estimators"] == model_params["n_estimators"]
+        assert logged["learning_rate"] == model_params["learning_rate"]
+        assert logged["n_features"] == 1  # apenas feature1
+        assert logged["test_size"] == 0.3
+        assert logged["random_state"] == 123
 
     @patch('src.models.train.mlflow')
     @patch('src.data.lake_store.lake_store.get_df') # Correção do alvo do patch
