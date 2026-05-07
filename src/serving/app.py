@@ -170,7 +170,7 @@ async def sync_dataset() -> dict:
 
 
 @app.get("/datasets/versions", tags=["pipeline"])
-async def get_dataset_versions() -> dict:
+async def get_dataset_versions() -> list:
     """Retorna as versões disponíveis dos datasets no lake store.
 
     Returns:
